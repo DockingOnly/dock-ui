@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <Page Include="../../wpf/DockTheme.xaml" Link="DockTheme.xaml" />
+    <!-- Loaded at run time (XamlReader), not compiled. -->
+    <Page Remove="preview.xaml" />
+    <None Include="preview.xaml" />
+    <Compile Include="../../wpf/DockTheme.cs" Link="DockTheme.cs" />
+    <Compile Include="../../wpf/DockGlass.cs" Link="DockGlass.cs" />
+  </ItemGroup>
+</Project>

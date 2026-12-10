@@ -1,0 +1,52 @@
+<!-- A launcher-like screen: game art behind, a tinted main card, a toast. -->
+<Grid xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      xmlns:dock="clr-namespace:DockUi;assembly=DockPreview"
+      Width="760" Height="440" ClipToBounds="True" dock:Glass.Backdrop="{Binding ElementName=Art}">
+  <!-- The art layer the cards blur. A sibling of the cards, never their parent. -->
+  <Grid x:Name="Art">
+  <Grid.Background>
+    <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+      <GradientStop Offset="0" Color="#12243C"/><GradientStop Offset="1" Color="#0A0F18"/>
+    </LinearGradientBrush>
+  </Grid.Background>
+  <!-- Stand-ins for game art, so the glass has something to show through. -->
+  <Ellipse Width="420" Height="420" Margin="-80,-120,0,0" HorizontalAlignment="Left" VerticalAlignment="Top">
+    <Ellipse.Fill><RadialGradientBrush><GradientStop Offset="0" Color="#C03A7BD5"/><GradientStop Offset="1" Color="#003A7BD5"/></RadialGradientBrush></Ellipse.Fill>
+  </Ellipse>
+  <Ellipse Width="460" Height="460" Margin="0,0,-120,-160" HorizontalAlignment="Right" VerticalAlignment="Bottom">
+    <Ellipse.Fill><RadialGradientBrush><GradientStop Offset="0" Color="#B0D5487A"/><GradientStop Offset="1" Color="#00D5487A"/></RadialGradientBrush></Ellipse.Fill>
+  </Ellipse>
+  <TextBlock Text="ARCADE" FontFamily="Segoe UI Black" FontSize="150" Foreground="#30FFFFFF"
+             HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,40,0,0"/>
+  </Grid>
+
+  <!-- Toast, top centre. -->
+  <ContentControl Style="{StaticResource Dock.Card}" Padding="18,10" HorizontalAlignment="Center"
+                  VerticalAlignment="Top" Margin="0,22,0,0">
+    <StackPanel Orientation="Horizontal">
+      <Ellipse Width="8" Height="8" Fill="{DynamicResource Dock.Accent}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+      <StackPanel>
+        <TextBlock Style="{StaticResource Dock.Caption}" Text="BUILD COMPLETE"/>
+        <TextBlock Style="{StaticResource Dock.Body}" Text="Recompiled 41,208 functions"/>
+      </StackPanel>
+    </StackPanel>
+  </ContentControl>
+
+  <!-- Main card. -->
+  <ContentControl Style="{StaticResource Dock.TintedCard}" Width="440" HorizontalAlignment="Center"
+                  VerticalAlignment="Center" Margin="0,60,0,0">
+    <StackPanel>
+      <TextBlock Style="{StaticResource Dock.AccentCaption}" Text="MY GAME ARCADE"/>
+      <TextBlock Style="{StaticResource Dock.Display}" Text="Ready to play" Margin="0,4,0,2"/>
+      <TextBlock Style="{StaticResource Dock.Body}" Foreground="{StaticResource Dock.TextDim}" Text="Game files found. Build is up to date."/>
+      <StackPanel Orientation="Horizontal" Margin="0,18,0,0">
+        <Button Style="{StaticResource Dock.AccentButton}" Content="Play"/>
+        <Button Style="{StaticResource Dock.Button}" Content="Settings" Margin="10,0,0,0"/>
+        <Border Style="{StaticResource Dock.Chip}" Margin="10,0,0,0" VerticalAlignment="Center">
+          <TextBlock Style="{StaticResource Dock.Caption}" Foreground="{StaticResource Dock.Reward}" Text="12 / 40"/>
+        </Border>
+      </StackPanel>
+    </StackPanel>
+  </ContentControl>
+</Grid>

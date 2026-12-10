@@ -1,0 +1,75 @@
+# Dock UI style
+
+One page so every surface (in-game ImGui, WPF launcher, anything later) looks like the same
+product. The numbers are the defaults in `dock::Theme` (`include/dock/dock_ui.h`); the WPF
+theme mirrors them. Units are pixels at 1080p.
+
+## Surfaces
+
+- **Glass**: smoked and see-through, so the game shows behind it. Body `#13161C` at 72%
+  opacity (`surface`), lighter toward the top where it catches the light, with a faint bounce
+  near the bottom.
+- **Frost** (launchers): the card blurs the art behind it (28 px Gaussian) and the body
+  thins to about 45-54% so that colour comes through. In game, until the SDK can blur, the
+  denser 72% body stands in for it.
+- **Rim**: a 1 px specular edge lit from the top left, fading down the sides. A fainter inner
+  rim 1.5 px inside gives the edge thickness.
+- **Lens line**: a 1 px highlight just inside the top edge, brightest left of centre.
+- **Shadow**: many faint layers offset 7 px down, plus a tight contact shadow. Glass inside
+  glass has no shadow (`depth = 0`).
+- **Tint**: the accent (or the reward gold) washes about 22% into the body and the rim, and
+  pools as a soft glow in the top-left corner.
+- **Rounding**: 22 by default, capped at a capsule. Chips (key caps, rows, tabs) are capsules.
+
+## Colour
+
+| Token | Value | Use |
+|---|---|---|
+| accent | `#5CCCFF` (set per game) | pip, progress, selection |
+| reward | `#FFC95C` | achievements, gamerscore |
+| surface | `#13161C` @ 72% | glass body |
+| raised | `#171B22` | solid fills on glass |
+| hairline | white @ 8% | dividers |
+| text | `#F2F5FA` | primary text |
+| text_dim | `#A3ADBF` | secondary text |
+| text_faint | `#858FA1` | timestamps, hints |
+
+Only the accent changes per game. Do not add per-game colours elsewhere. In game it is set
+once (`dock::SetTheme`); a launcher can switch it live as the selected game changes
+(`DockTheme.SetAccent`), with a 0.35 s eased fade. Derived from it:
+
+- **Accent glass**: the accent at the glass body's 72%, for the main button.
+- **Accent text**: the accent, lifted toward white when it is too dark to read on glass.
+- **On accent**: dark text on light accents, light text on dark ones.
+- **Accent glow**: the accent at about 19%, pooled in a tinted card's top-left corner.
+
+## Type
+
+Segoe UI (ImGui falls back to its default font when it is missing).
+
+| Role | Size | Weight |
+|---|---|---|
+| Body | 16 | Regular |
+| Title | 18 | Semibold |
+| Caption | 11.5 | Semibold, upper-case, tracked |
+| Display | 28 | Bold |
+
+Key prompts are written `{F7}` in text and drawn as glass key caps.
+
+## Motion
+
+- Things arrive quickly and settle: ease-out cubic, or a soft spring of about 0.5 s with one
+  small overshoot for glass arriving. Nothing bounces repeatedly.
+- Things leave with ease-in, faster than they arrived.
+- Every draw call takes an `alpha` so whole cards fade as one.
+- Highlights: a single sheen sweep for rewards, and a soft glint under the pointer.
+
+## Components
+
+- **Toast**: top-centre stack. Caption + text, optional reward styling, and a shrinking timer
+  line. Achievement unlocks add the icon, a gold ping and a sheen sweep.
+- **Achievements panel**: centred glass sheet. Progress ring, gamerscore, All / Unlocked /
+  Locked segmented tabs, and rows with icon, badge, points and unlock date. Closes with F7, the
+  close button or a click outside.
+- **Status card**: small capsule card (for example the FPS counter), Title value + captions.
+- **Paused card**: dimmed backdrop + tinted card with a caption, a Display title and a body line.
