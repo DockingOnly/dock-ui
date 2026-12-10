@@ -1,0 +1,87 @@
+// Dock UI for ReX games in one step: derive the game's app from dock::App instead of
+// rex::ReXApp, and pass the theme.
+//
+//   class MyGameApp : public dock::App {
+//    public:
+//     static std::unique_ptr<rex::ui::WindowedApp> Create(rex::ui::WindowedAppContext& ctx) {
+//       return std::unique_ptr<MyGameApp>(new MyGameApp(ctx));
+//     }
+//    private:
+//     explicit MyGameApp(rex::ui::WindowedAppContext& ctx)
+//         : dock::App(ctx, "mygame", PPCImageConfig,
+//                     {.product = "My Game", .accent = ImVec4(1.0f, 0.42f, 0.24f, 1.0f)},
+//                     {.ready = [] { return mygame::FirstFrameDrawn(); }}) {}
+//   };
+//
+// That gives the game the Dock UI fonts, toasts (dock::ShowNotice from anywhere), achievement
+// unlock toasts, the achievements panel (with controller support) and clean shutdown.
+//
+// dock::App overrides the hooks listed below. A game that overrides one of them too must call
+// dock::App's version from its own, first thing:
+//
+//   void OnPostSetup() override {
+//     dock::App::OnPostSetup();
+//     ... the game's own setup ...
+//   }
+
+#pragma once
+
+#include <filesystem>
+#include <functional>
+#include <memory>
+#include <string_view>
+
+#include <rex/rex_app.h>
+
+#include <dock/dock_ui.h>
+
+namespace dock {
+
+struct AppOptions {
+  // Whether the game has drawn its first frame. Toasts wait for it, so none is spent on a
+  // black window. Leave empty to show toasts at once.
+  std::function<bool()> ready;
+  // The achievements panel, in place of the SDK's list (bind_achievements, F7 by default).
+  bool achievements_panel = true;
+  // Unlock toasts, in place of the SDK's toast dialog.
+  bool achievement_toasts = true;
+  // A fonts folder the game ships (dock::SetFontDirectory), searched before the system's.
+  std::filesystem::path font_dir;
+};
+
+class App : public rex::ReXApp {
+ protected:
+  App(rex::ui::WindowedAppContext& ctx, std::string_view name, rex::PPCImageInfo ppc_info,
+      Theme theme, AppOptions options = {}, std::string_view usage = "");
+
+  // --- Hooks Dock UI uses (call these first if the game overrides them) --------------------
+
+  // Toasts, and keeping the controller readable while the panel is open.
+  void OnPostSetup() override;
+  // Routes achievement unlocks to Dock UI toasts.
+  void OnPreLaunchModule() override;
+  // The theme and Dock UI's fonts (runs again when the UI scale changes).
+  void OnConfigureFonts(ImFontAtlas* atlas) override;
+  // Drops the toasts before the drawers go.
+  void OnShutdown() override;
+  std::unique_ptr<rex::ui::ImGuiDialog> CreateAchievementsOverlay() override;
+  std::unique_ptr<rex::ui::AchievementNotificationDialog> CreateAchievementNotificationDialog()
+      override;
+
+  // --- Helpers for the game ----------------------------------------------------------------
+
+  // Opens the achievements panel, or closes it if open (from a game menu item, say). Safe
+  // from any thread.
+  void ToggleAchievements();
+  // Runs `work` on the UI thread on its next turn. Safe from any thread.
+  void RunOnUiThread(std::function<void()> work);
+  // Changes the theme (an accent per game mode, say). Call on the UI thread.
+  void SetDockTheme(Theme theme);
+  const Theme& dock_theme() const { return theme_; }
+
+ private:
+  Theme theme_;
+  AppOptions options_;
+};
+
+}  // namespace dock

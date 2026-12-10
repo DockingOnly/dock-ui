@@ -3,13 +3,18 @@
 #include <dock/dock_achievements.h>
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <ctime>
 #include <string>
 
 #include <fmt/format.h>
 #include <imgui.h>
+#include <rex/input/input.h>
+#include <rex/input/input_system.h>
+#include <rex/runtime.h>
 #include <rex/system/achievement_manager.h>
+#include <rex/system/kernel_state.h>
 #include <rex/ui/overlay/achievement_icon_cache.h>
 
 #include <dock/dock_ui.h>
@@ -24,6 +29,31 @@ constexpr float kFooter = 52.0f;
 constexpr float kRow = 72.0f;
 constexpr float kRowGap = 8.0f;
 constexpr float kIcon = 48.0f;
+
+// Controller feel: stick dead zone (as a fraction of full tilt), top stick scroll speed in px/s,
+// D-pad hold delay and repeat, and how fast a D-pad step glides into place.
+constexpr float kStickDeadZone = 0.24f;
+constexpr float kStickSpeed = 1400.0f;
+constexpr float kRepeatDelay = 0.35f;
+constexpr float kRepeatEvery = 0.08f;
+constexpr float kGlide = 14.0f;
+
+using namespace rex::input;
+constexpr uint16_t kCloseButtons = X_INPUT_GAMEPAD_B | X_INPUT_GAMEPAD_BACK;
+constexpr uint16_t kPrevTab = X_INPUT_GAMEPAD_LEFT_SHOULDER | X_INPUT_GAMEPAD_DPAD_LEFT;
+constexpr uint16_t kNextTab = X_INPUT_GAMEPAD_RIGHT_SHOULDER | X_INPUT_GAMEPAD_DPAD_RIGHT;
+constexpr uint16_t kUpDown = X_INPUT_GAMEPAD_DPAD_UP | X_INPUT_GAMEPAD_DPAD_DOWN;
+
+std::atomic<bool> g_open{false};
+
+// XN_SYS_UI: data 1 while a system screen is up. Games pause or ignore the pad while it is.
+constexpr uint32_t kXnSysUi = 0x9;
+
+void BroadcastSystemUi(bool up) {
+  if (auto* kernel = rex::system::kernel_state()) {
+    kernel->BroadcastNotification(kXnSysUi, up ? 1 : 0);
+  }
+}
 
 // "Dec 9, 2026" from a FILETIME (100 ns since 1601); empty if unknown.
 std::string FormatDay(uint64_t filetime) {
@@ -63,9 +93,75 @@ AchievementsPanel::AchievementsPanel(rex::ui::ImGuiDrawer* drawer,
       achievements_(achievements),
       icons_(std::make_unique<rex::ui::AchievementIconCache>(immediate, runtime)),
       close_(std::move(close)),
-      close_key_(std::move(close_key)) {}
+      close_key_(std::move(close_key)) {
+  runtime_ = runtime;
+  g_open = true;
+  BroadcastSystemUi(true);
+}
 
-AchievementsPanel::~AchievementsPanel() = default;
+AchievementsPanel::~AchievementsPanel() {
+  g_open = false;
+  BroadcastSystemUi(false);
+}
+
+bool AchievementsPanelOpen() { return g_open.load(); }
+
+float AchievementsPanel::PollController(float dt) {
+  auto* input = runtime_ ? static_cast<InputSystem*>(runtime_->input_system()) : nullptr;
+  if (!input) {
+    return 0.0f;
+  }
+  // Any connected pad drives the panel: whoever opened it may not be player one.
+  uint16_t buttons = 0;
+  float stick = 0.0f;
+  for (uint32_t user = 0; user < 4; ++user) {
+    X_INPUT_STATE state{};
+    if (input->GetState(user, &state) != 0) {
+      continue;
+    }
+    buttons |= uint16_t(state.gamepad.buttons);
+    for (const int16_t v : {int16_t(state.gamepad.thumb_ly), int16_t(state.gamepad.thumb_ry)}) {
+      const float f = std::clamp(float(v) / 32767.0f, -1.0f, 1.0f);
+      if (std::abs(f) > kStickDeadZone && std::abs(f) > std::abs(stick)) {
+        stick = f;
+      }
+    }
+  }
+  // Buttons held when the panel opened count only once released and pressed again.
+  const uint16_t pressed = buttons & ~pad_last_;
+  pad_last_ = buttons;
+  if (pressed || stick != 0.0f) {
+    pad_hints_ = true;
+  }
+
+  if (pressed & kCloseButtons) {
+    close_requested_ = true;
+  }
+  if (pressed & kPrevTab) {
+    tab_ = std::max(0, tab_ - 1);
+  }
+  if (pressed & kNextTab) {
+    tab_ = std::min(2, tab_ + 1);
+  }
+
+  // Sticks: speed grows with the square of the tilt (past the dead zone), so small tilts are
+  // fine control and a full push flies. Up on the stick scrolls up.
+  float scroll = 0.0f;
+  if (stick != 0.0f) {
+    const float tilt = (std::abs(stick) - kStickDeadZone) / (1.0f - kStickDeadZone);
+    scroll -= std::copysign(tilt * tilt, stick) * kStickSpeed * dt;
+  }
+  // D-pad: one row per press, repeating while held; the step glides in (scroll_pending_).
+  if (const uint16_t dir = buttons & kUpDown) {
+    const float now = float(ImGui::GetTime());
+    const bool fresh = (pressed & kUpDown) != 0;
+    if (fresh || now >= pad_repeat_at_) {
+      pad_repeat_at_ = now + (fresh ? kRepeatDelay : kRepeatEvery);
+      scroll_pending_ += (dir & X_INPUT_GAMEPAD_DPAD_DOWN ? 1.0f : -1.0f) * (kRow + kRowGap);
+    }
+  }
+  return scroll;
+}
 
 void AchievementsPanel::OnDraw(ImGuiIO& io) {
   const Theme& t = GetTheme();
@@ -77,6 +173,13 @@ void AchievementsPanel::OnDraw(ImGuiIO& io) {
   const float in = Rise(age, 0.05f, 0.3f);  // content, just behind the glass
   const float glass_in = Rise(age, 0.0f, 0.2f);
   const float spring = Spring(age);
+  const float dt = last_frame_ < 0.0f ? 0.0f : std::min(now - last_frame_, 0.1f);
+  last_frame_ = now;
+  // The footer shows the keys for whatever was used last.
+  if (io.MouseDelta.x != 0.0f || io.MouseDelta.y != 0.0f) {
+    pad_hints_ = false;
+  }
+  const float stick_scroll = PollController(dt);
 
   // Dim the game behind the panel.
   ImGui::GetBackgroundDrawList()->AddRectFilled(ImVec2(0, 0), io.DisplaySize,
@@ -247,7 +350,23 @@ void AchievementsPanel::OnDraw(ImGuiIO& io) {
       ImDrawList* ldl = ImGui::GetWindowDrawList();
       if (list_tab_ != tab_) {
         list_tab_ = tab_;
+        scroll_pending_ = 0.0f;
         ImGui::SetScrollY(0.0f);
+      }
+      // Controller scrolling: the stick directly, D-pad steps eased into place.
+      {
+        const float glide = scroll_pending_ * std::min(1.0f, dt * kGlide);
+        const float before = ImGui::GetScrollY();
+        const float after = std::clamp(before + stick_scroll + glide, 0.0f, ImGui::GetScrollMaxY());
+        if (after != before) {
+          ImGui::SetScrollY(after);
+        }
+        // Steps past either end are dropped rather than saved up.
+        scroll_pending_ = (after == 0.0f || after == ImGui::GetScrollMaxY()) ? 0.0f
+                                                                              : scroll_pending_ - glide;
+        if (std::abs(scroll_pending_) < 0.5f) {
+          scroll_pending_ = 0.0f;
+        }
       }
       const float row_w = ImGui::GetContentRegionAvail().x - 10.0f;
       int shown = 0;
@@ -320,7 +439,10 @@ void AchievementsPanel::OnDraw(ImGuiIO& io) {
     const float fy = max.y - kFooter;
     dl->AddLine(ImVec2(min.x + kPad, fy), ImVec2(max.x - kPad, fy), Col(t.hairline, in));
     const float line_h = FontSize(Font::kBody) * 1.3f;
-    const std::string hint = close_key_.empty() ? std::string("Close") : "{" + close_key_ + "} Close";
+    const std::string hint =
+        pad_hints_ ? std::string("{B} Close     {LB} {RB} Tabs")
+        : close_key_.empty() ? std::string("Close")
+                             : "{" + close_key_ + "} Close";
     DrawRichLine(dl, Font::kBody, ImVec2(min.x + kPad, fy + (kFooter - line_h) * 0.5f), in * 0.8f,
                  hint);
     const char* saved = "Progress saves automatically";

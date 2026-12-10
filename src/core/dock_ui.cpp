@@ -6,8 +6,22 @@
 #include <cctype>
 #include <cfloat>
 #include <cmath>
+#include <cstdlib>
 #include <filesystem>
 #include <functional>
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#endif
 
 namespace dock {
 namespace {
@@ -37,6 +51,173 @@ FontSlot Slot(Font font) {
   return slot;
 }
 
+
+// --- Font faces ----------------------------------------------------------------------------
+// Segoe UI on Windows; Inter (bundled with Dock UI, in dock-fonts next to the game) elsewhere.
+// A game's own fonts folder wins over both. Failing those, the first open family installed. A family needs a regular and a bold
+// file; its semibold may be missing (bold stands in).
+struct Family {
+  const char* name;
+  const char* regular;
+  const char* semibold;  // may be null
+  const char* bold;
+};
+constexpr Family kFamilies[] = {
+    {"Segoe UI", "segoeui.ttf", "seguisb.ttf", "segoeuib.ttf"},
+    {"Inter", "inter-regular.ttf", "inter-semibold.ttf", "inter-bold.ttf"},
+    {"Noto Sans", "notosans-regular.ttf", "notosans-semibold.ttf", "notosans-bold.ttf"},
+    {"Open Sans", "opensans-regular.ttf", "opensans-semibold.ttf", "opensans-bold.ttf"},
+    {"Liberation Sans", "liberationsans-regular.ttf", nullptr, "liberationsans-bold.ttf"},
+    {"DejaVu Sans", "dejavusans.ttf", nullptr, "dejavusans-bold.ttf"},
+};
+
+std::filesystem::path g_font_dir;  // the game's own fonts, searched first
+std::string g_face;                // the family in use, for logs
+
+std::string Lower(std::string s) {
+  for (char& c : s) {
+    c = char(std::tolower(static_cast<unsigned char>(c)));
+  }
+  return s;
+}
+
+// Every .ttf/.otf under `dir` (to `depth` levels), by lower-case file name; first one wins.
+void IndexFonts(const std::filesystem::path& dir, int depth,
+                std::unordered_map<std::string, std::filesystem::path>& out) {
+  std::error_code ec;
+  if (dir.empty() || !std::filesystem::is_directory(dir, ec)) {
+    return;
+  }
+  for (std::filesystem::recursive_directory_iterator it(
+           dir, std::filesystem::directory_options::skip_permission_denied, ec), end;
+       !ec && it != end; it.increment(ec)) {
+    if (it.depth() >= depth) {
+      it.disable_recursion_pending();
+    }
+    if (!it->is_regular_file(ec)) {
+      continue;
+    }
+    const std::string ext = Lower(it->path().extension().string());
+    if (ext == ".ttf" || ext == ".otf") {
+      out.emplace(Lower(it->path().filename().string()), it->path());
+    }
+  }
+}
+
+std::vector<std::filesystem::path> SystemFontDirs() {
+  std::vector<std::filesystem::path> dirs;
+  auto env = [](const char* name) -> std::filesystem::path {
+#ifdef _WIN32
+    char* v = nullptr;
+    size_t n = 0;
+    std::filesystem::path p;
+    if (!_dupenv_s(&v, &n, name) && v && *v) {
+      p = std::filesystem::path(v);
+    }
+    std::free(v);
+    return p;
+#else
+    const char* v = std::getenv(name);
+    return v && *v ? std::filesystem::path(v) : std::filesystem::path();
+#endif
+  };
+#ifdef _WIN32
+  const auto windir = env("WINDIR");
+  dirs.push_back((windir.empty() ? std::filesystem::path("C:\\Windows") : windir) / "Fonts");
+  if (const auto local = env("LOCALAPPDATA"); !local.empty()) {
+    dirs.push_back(local / "Microsoft" / "Windows" / "Fonts");  // installed for one user
+  }
+#else
+  if (const auto data = env("XDG_DATA_HOME"); !data.empty()) {
+    dirs.push_back(data / "fonts");
+  }
+  if (const auto home = env("HOME"); !home.empty()) {
+    dirs.push_back(home / ".local" / "share" / "fonts");
+    dirs.push_back(home / ".fonts");
+  }
+  dirs.push_back("/usr/local/share/fonts");
+  dirs.push_back("/usr/share/fonts");
+#endif
+  return dirs;
+}
+
+// The folder holding the running executable, or empty.
+std::filesystem::path ExeDir() {
+  std::error_code ec;
+#ifdef _WIN32
+  std::wstring buf(MAX_PATH, L'\0');
+  for (;;) {
+    const DWORD n = GetModuleFileNameW(nullptr, buf.data(), DWORD(buf.size()));
+    if (n == 0) return {};
+    if (n < buf.size()) {
+      buf.resize(n);
+      break;
+    }
+    buf.resize(buf.size() * 2);
+  }
+  return std::filesystem::path(buf).parent_path();
+#else
+  const auto exe = std::filesystem::read_symlink("/proc/self/exe", ec);
+  return ec ? std::filesystem::path() : exe.parent_path();
+#endif
+}
+
+// The four files to bake (body, title, caption, display), from the first complete family.
+bool FindFaces(std::filesystem::path out[4]) {
+  // Searched once per process (AddFonts runs again on every UI scale change), and again only
+  // if the game points at another fonts folder.
+  static std::filesystem::path indexed_for;
+  static std::unordered_map<std::string, std::filesystem::path> game, bundled, system;
+  static bool system_done = false;
+  if (indexed_for != g_font_dir) {
+    game.clear();
+    IndexFonts(g_font_dir, 1, game);
+    indexed_for = g_font_dir;
+  }
+  if (!system_done) {
+    // Dock UI's own copy of Inter, copied next to the game by dock_ui_copy_fonts (CMake).
+    IndexFonts(ExeDir() / "dock-fonts", 1, bundled);
+    for (const auto& dir : SystemFontDirs()) {
+      IndexFonts(dir, 4, system);
+    }
+    system_done = true;
+  }
+  // The game's own fonts first, whichever family they are. Then, on Windows, Segoe UI from the
+  // system, with the bundled Inter as a fallback; elsewhere the bundled Inter, so every
+  // machine looks the same, with the system's families as a fallback.
+#ifdef _WIN32
+  const std::unordered_map<std::string, std::filesystem::path>* order[] = {&game, &system, &bundled};
+#else
+  const std::unordered_map<std::string, std::filesystem::path>* order[] = {&game, &bundled, &system};
+#endif
+  for (const auto* index : order) {
+    auto find = [&](const char* file) -> std::filesystem::path {
+      if (!file) return {};
+      const auto it = index->find(file);
+      return it != index->end() ? it->second : std::filesystem::path();
+    };
+    for (const Family& f : kFamilies) {
+      const auto regular = find(f.regular);
+      const auto bold = find(f.bold);
+      if (regular.empty() || bold.empty()) {
+        continue;
+      }
+      auto semibold = find(f.semibold);
+      if (semibold.empty()) {
+        semibold = bold;
+      }
+      out[int(Font::kBody)] = regular;
+      out[int(Font::kTitle)] = semibold;
+      out[int(Font::kCaption)] = semibold;
+      out[int(Font::kDisplay)] = bold;
+      g_face = f.name;
+      return true;
+    }
+  }
+  g_face.clear();
+  return false;
+}
+
 }  // namespace
 
 const Theme& GetTheme() { return g_theme; }
@@ -54,40 +235,26 @@ void AddFonts(ImFontAtlas* atlas) {
       0x2190, 0x2193,  // arrows
       0,
   };
-#ifdef _WIN32
-  const std::filesystem::path dir = "C:\\Windows\\Fonts";
-  struct Want {
-    Font font;
-    const char* file;
-    float size;
-  };
-  static constexpr Want kWant[] = {
-      {Font::kBody, "segoeui.ttf", 16.0f},
-      {Font::kTitle, "seguisb.ttf", 18.0f},
-      {Font::kCaption, "seguisb.ttf", 11.5f},
-      {Font::kDisplay, "segoeuib.ttf", 28.0f},
-  };
-  for (const Want& want : kWant) {
-    const auto path = dir / want.file;
-    std::error_code ec;
-    if (!std::filesystem::exists(path, ec)) {
-      continue;
-    }
+  std::filesystem::path files[4];
+  if (!FindFaces(files)) {
+    return;  // ImGui's default font stands in (Slot)
+  }
+  static constexpr float kSizes[] = {16.0f, 18.0f, 11.5f, 28.0f};
+  for (int i = 0; i < 4; ++i) {
     ImFontConfig config;
     config.RasterizerDensity = density;
     config.OversampleH = 2;
     config.OversampleV = 1;
     config.PixelSnapH = false;
     if (ImFont* font =
-            atlas->AddFontFromFileTTF(path.string().c_str(), want.size, &config, kRanges)) {
-      g_fonts[int(want.font)] = {font, want.size};
+            atlas->AddFontFromFileTTF(files[i].string().c_str(), kSizes[i], &config, kRanges)) {
+      g_fonts[i] = {font, kSizes[i]};
     }
   }
-#else
-  (void)density;
-  (void)kRanges;
-#endif
 }
+
+void SetFontDirectory(std::filesystem::path dir) { g_font_dir = std::move(dir); }
+const std::string& FontFace() { return g_face; }
 
 ImFont* GetFont(Font font) { return Slot(font).font; }
 float FontSize(Font font) { return Slot(font).size; }

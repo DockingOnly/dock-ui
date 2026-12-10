@@ -45,7 +45,8 @@ once (`dock::SetTheme`); a launcher can switch it live as the selected game chan
 
 ## Type
 
-Segoe UI (ImGui falls back to its default font when it is missing).
+Segoe UI on Windows; Inter (bundled) everywhere else. A game's own fonts folder wins over
+both; failing all of them, an installed open family, then ImGui's default font.
 
 | Role | Size | Weight |
 |---|---|---|
@@ -70,6 +71,8 @@ Key prompts are written `{F7}` in text and drawn as glass key caps.
   line. Achievement unlocks add the icon, a gold ping and a sheen sweep.
 - **Achievements panel**: centred glass sheet. Progress ring, gamerscore, All / Unlocked /
   Locked segmented tabs, and rows with icon, badge, points and unlock date. Closes with F7, the
-  close button or a click outside.
+  close button, a click outside, or B / Back on a controller. On a pad, LB / RB switch tabs,
+  the sticks scroll (speed grows with tilt) and D-pad steps glide a row at a time; the footer
+  hints follow whichever input was used last.
 - **Status card**: small capsule card (for example the FPS counter), Title value + captions.
 - **Paused card**: dimmed backdrop + tinted card with a caption, a Display title and a body line.

@@ -7,6 +7,7 @@
 #   add_subdirectory(thirdparty/dock-ui)
 #   target_link_libraries(mygame PRIVATE dock_ui_rex)   # ReX games: toasts + achievements panel
 #   target_link_libraries(mygame PRIVATE dock_ui)       # any ImGui host: the drawing kit only
+#   dock_ui_copy_fonts(mygame)                          # Inter in dock-fonts, for non-Windows
 #
 # Game code includes <dock/dock_ui.h>, <dock/dock_toasts.h>, <dock/dock_achievements.h>.
 
@@ -27,5 +28,20 @@ add_library(dock_ui_rex INTERFACE)
 target_sources(dock_ui_rex INTERFACE
     ${CMAKE_CURRENT_SOURCE_DIR}/src/rex/dock_toasts.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/rex/dock_achievements.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/rex/dock_app.cpp
 )
 target_link_libraries(dock_ui_rex INTERFACE dock_ui)
+
+# Dock UI's bundled font (Inter, SIL Open Font License; fonts/OFL.txt). Copies it into a
+# dock-fonts folder next to the game's executable, where AddFonts looks for it. On Windows
+# Segoe UI still comes first; elsewhere Inter is the face. Ship dock-fonts with the game.
+#
+#   dock_ui_copy_fonts(mygame)
+set(DOCK_UI_FONTS_DIR ${CMAKE_CURRENT_SOURCE_DIR}/fonts CACHE INTERNAL "")
+function(dock_ui_copy_fonts target)
+    add_custom_command(TARGET ${target} POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_directory
+            ${DOCK_UI_FONTS_DIR} $<TARGET_FILE_DIR:${target}>/dock-fonts
+        VERBATIM
+    )
+endfunction()

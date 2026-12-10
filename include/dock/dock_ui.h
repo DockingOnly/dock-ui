@@ -13,6 +13,7 @@
 
 #pragma once
 
+#include <filesystem>
 #include <string>
 #include <string_view>
 
@@ -48,8 +49,17 @@ enum class Font {
 };
 
 // Adds the fonts to the atlas. Call from ReXApp::OnConfigureFonts (it runs again when the UI
-// scale changes, which rebuilds the atlas). Without Segoe UI, ImGui's default font stands in.
+// scale changes, which rebuilds the atlas). A family in the game's fonts folder
+// (SetFontDirectory) wins; otherwise Segoe UI on Windows and Inter elsewhere (Dock UI ships
+// Inter: dock_ui_copy_fonts in CMake puts it in dock-fonts next to the game). Failing those,
+// the first of Noto Sans, Open Sans, Liberation Sans or DejaVu Sans installed, and last
+// ImGui's default font.
 void AddFonts(ImFontAtlas* atlas);
+// A folder of font files the game ships (e.g. Inter-Regular/SemiBold/Bold.ttf), searched before
+// the system's. Call before AddFonts.
+void SetFontDirectory(std::filesystem::path dir);
+// The family AddFonts found ("Segoe UI", "Inter", ...), or empty for ImGui's default.
+const std::string& FontFace();
 ImFont* GetFont(Font font);
 float FontSize(Font font);
 

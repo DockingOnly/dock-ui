@@ -13,7 +13,7 @@ ones get it back-ported (see [ROADMAP.md](ROADMAP.md)).
 | Layer | Path | Needs | Gives you |
 |---|---|---|---|
 | Core | `include/dock/dock_ui.h`, `src/core` | ImGui | Theme, fonts, glass card/chip, ring, badges, key caps, easing and spring |
-| ReX | `include/dock/dock_toasts.h`, `dock_achievements.h`, `src/rex` | ReXGlue SDK | Stacked toasts, achievement unlock toasts, the F7 achievements panel |
+| ReX | `include/dock/dock_app.h`, `dock_toasts.h`, `dock_achievements.h`, `src/rex` | ReXGlue SDK | One-step setup (`dock::App`), stacked toasts, achievement unlock toasts, the achievements panel with controller support |
 | WPF | `wpf/DockTheme.xaml`, `wpf/DockTheme.cs`, `wpf/DockGlass.cs` | .NET WPF | Launcher glass cards, buttons and type matching the in-game glass, with a live accent switch and real backdrop blur |
 
 The design language is written down in [docs/STYLE.md](docs/STYLE.md). Every layer follows it.
@@ -29,61 +29,73 @@ In the game's `CMakeLists.txt`, after `rexglue_setup_target(...)`:
 ```cmake
 add_subdirectory(thirdparty/dock-ui)
 target_link_libraries(mygame PRIVATE dock_ui_rex)
+dock_ui_copy_fonts(mygame)   # Inter, for builds outside Windows
 ```
 
-In the game's `ReXApp` subclass:
+Then derive the game's app from `dock::App` instead of `rex::ReXApp` and pass the theme. That
+is the whole setup: fonts, toasts, achievement unlock toasts, the achievements panel (mouse,
+keyboard and controller) and shutdown.
 
 ```cpp
-#include "dock/dock_achievements.h"
-#include "dock/dock_toasts.h"
-#include "dock/dock_ui.h"
+#include "dock/dock_app.h"
 
-// Fonts and theme. Runs again when the UI scale changes (the atlas is rebuilt).
-void OnConfigureFonts(ImFontAtlas* atlas) override {
-  dock::SetTheme({.product = "My Game", .accent = ImVec4(0.36f, 0.80f, 1.0f, 1.0f)});
-  dock::AddFonts(atlas);
-}
-
-// Toasts, once the drawers and the runtime exist. The last argument holds toasts back until
-// the game has drawn its first frame (pass nullptr to show them at once).
-void OnPostSetup() override {
-  dock::SetupToasts(
-      imgui_drawer(), immediate_drawer(), runtime(),
-      [this](std::function<void()> work) { app_context().CallInUIThreadDeferred(std::move(work)); },
-      [] { return mygame::FirstFrameDrawn(); });
-}
-
-// Unlock toasts. The runtime has loaded the title's achievements by now.
-void OnPreLaunchModule() override {
-  achievements().RegisterNotificationCallback(
-      [](const rex::system::AchievementEvent& e) { dock::ShowAchievement(e.achievement); });
-}
-
-// The achievements panel (the SDK toggles it with its bind_achievements key, F7 by default).
-std::unique_ptr<rex::ui::ImGuiDialog> CreateAchievementsOverlay() override {
-  if (!runtime() || !runtime()->kernel_state() || !imgui_drawer() || !immediate_drawer()) {
-    return nullptr;
+class MyGameApp : public dock::App {
+ public:
+  static std::unique_ptr<rex::ui::WindowedApp> Create(rex::ui::WindowedAppContext& ctx) {
+    return std::unique_ptr<MyGameApp>(new MyGameApp(ctx));
   }
-  return std::make_unique<dock::AchievementsPanel>(
-      imgui_drawer(), immediate_drawer(), runtime(), &achievements(),
-      [this] { /* close the overlay, e.g. by toggling it */ },
-      rex::cvar::GetFlagByName("bind_achievements"));
-}
 
-// No SDK toast dialog: dock::ShowAchievement draws unlocks, and the SDK's dialog would keep
-// the UI layer drawn all game long.
-std::unique_ptr<rex::ui::AchievementNotificationDialog> CreateAchievementNotificationDialog()
-    override {
-  return nullptr;
-}
-
-void OnShutdown() override { dock::ShutdownToasts(); }
+ private:
+  explicit MyGameApp(rex::ui::WindowedAppContext& ctx)
+      : dock::App(ctx, "mygame", PPCImageConfig,
+                  {.product = "My Game", .accent = ImVec4(1.0f, 0.42f, 0.24f, 1.0f)},
+                  {.ready = [] { return mygame::FirstFrameDrawn(); }}) {}
+};
 ```
+
+`dock::App` uses these hooks: `OnPostSetup`, `OnPreLaunchModule`, `OnConfigureFonts`,
+`OnShutdown`, `CreateAchievementsOverlay`, `CreateAchievementNotificationDialog`. If the game
+overrides one of them too, it calls `dock::App`'s version first:
+
+```cpp
+void OnPostSetup() override {
+  dock::App::OnPostSetup();
+  // the game's own setup
+}
+```
+
+`AppOptions` (the last constructor argument) turns the panel or unlock toasts off, holds toasts
+until the first frame (`ready`), and names a fonts folder the game ships (`font_dir`). The game
+also gets `ToggleAchievements()` (for a menu item), `RunOnUiThread()` and `SetDockTheme()`.
+
+A game that can't change its base class can call the pieces itself (`dock::SetupToasts`,
+`dock::ShowAchievement`, `dock::AchievementsPanel`, ...): `src/rex/dock_app.cpp` is the recipe.
+
+### Controller
+
+The achievements panel reads every connected pad: LB / RB or the D-pad switch tabs, the sticks
+or the D-pad scroll, B or Back closes it, and the footer shows pad buttons once one is used.
+While it is open the game gets `XN_SYS_UI` (a system screen is up), as on a console, so most
+games ignore the pad meanwhile. A game that still reacts can hide the pad from itself while
+`dock::AchievementsPanelOpen()` is true (nbajam-recomp's `nbajam_achievements.cpp` does this).
+`dock::App` also keeps controllers readable while the mouse rests on the panel; a game wiring
+the pieces itself should do the same (see `App::OnPostSetup`).
+
+### Fonts
+
+Segoe UI on Windows; Inter everywhere else. Dock UI ships Inter (`fonts/`, SIL Open Font
+License): add `dock_ui_copy_fonts(mygame)` to the game's CMake and it lands in a `dock-fonts`
+folder next to the executable. **Ship that folder with the game's release.** Without it, a
+non-Windows build falls back to an installed Noto Sans, Open Sans, Liberation Sans or DejaVu
+Sans, then to ImGui's default font. A game can ship its own family instead
+(`AppOptions::font_dir` or `dock::SetFontDirectory`); one found there wins over everything,
+Segoe UI included. `dock::FontFace()` says which family loaded.
 
 Anything else the game wants to say goes through `dock::ShowNotice({caption, text, seconds})`,
 from any thread. Small cards of its own (an FPS counter, a paused banner) are drawn with the
 core helpers (`DrawCard`, `DrawLabel`, `DrawCaption`). 3on3NHL-recomp's `src/nhl3on3_app.h` and
-`src/nhl3on3_overlay.cpp` are the reference.
+`src/nhl3on3_overlay.cpp` are the reference (it predates `dock::App`, so it wires the pieces by
+hand).
 
 For a launcher, add `wpf/DockTheme.xaml` and `wpf/DockTheme.cs` to the project, merge the XAML
 into `App.xaml`, and set the game's colour from code. Call it again whenever the game being
@@ -121,3 +133,8 @@ dotnet run --project tools/wpf-preview -- tools\wpf-preview\preview.xaml preview
   blur needs a render pass in the SDK. Launchers already blur (`wpf/DockGlass.cs`).
 - The ReX layer follows the ReXGlue SDK's `AchievementStore`, `ImGuiDialog` and icon cache
   APIs. An SDK update that changes them breaks the ReX layer, not the core.
+
+## Third-party
+
+- `fonts/Inter-*.ttf`: [Inter](https://github.com/rsms/inter) 4.1 by The Inter Project Authors,
+  under the SIL Open Font License 1.1 (`fonts/OFL.txt`, which ships alongside the fonts).
