@@ -17,11 +17,12 @@
 - [x] Controller support in the achievements panel
 - [x] Fonts beyond Windows (open families found on the system or shipped by the game)
 - [x] Bundle an open font (Inter 4.1, OFL) so Linux builds look the same without installed fonts
-- [ ] Launcher theme: grow `wpf/DockTheme.xaml` into a full style set (buttons, lists, the
-      achievements list, toasts), then into a shared `Dock.Wpf` library both launchers reference
-- [ ] Achievements list in the launcher, styled like the in-game panel
+- [x] Shared launcher library `wpf/Dock.Wpf`: theme, buttons, progress bar, scroll bars,
+      achievements page (`AchievementsView`, `AchievementStore`) and toasts
+- [ ] Move the 3on3NHL and nbajam launchers onto `Dock.Wpf`
+- [ ] A shared launcher core: build pipeline, toolchain, STFS, updater are ~90% the same in both
 - [ ] A shared settings/menu sheet (video, controls) so games stop drawing their own
-- [x] Real backdrop blur in launchers (`wpf/DockGlass.cs`)
+- [x] Real backdrop blur in launchers (`wpf/Dock.Wpf/DockGlass.cs`)
 - [ ] Real backdrop blur in game, via an SDK render pass
 
 ## Back-ports

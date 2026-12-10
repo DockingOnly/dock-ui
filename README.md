@@ -14,7 +14,7 @@ ones get it back-ported (see [ROADMAP.md](ROADMAP.md)).
 |---|---|---|---|
 | Core | `include/dock/dock_ui.h`, `src/core` | ImGui | Theme, fonts, glass card/chip, ring, badges, key caps, easing and spring |
 | ReX | `include/dock/dock_app.h`, `dock_toasts.h`, `dock_achievements.h`, `src/rex` | ReXGlue SDK | One-step setup (`dock::App`), stacked toasts, achievement unlock toasts, the achievements panel with controller support |
-| WPF | `wpf/DockTheme.xaml`, `wpf/DockTheme.cs`, `wpf/DockGlass.cs` | .NET WPF | Launcher glass cards, buttons and type matching the in-game glass, with a live accent switch and real backdrop blur |
+| WPF | `wpf/Dock.Wpf` (library) | .NET 8 WPF | Launcher glass cards, buttons and type matching the in-game glass, live accent switch, real backdrop blur, the achievements page and toasts |
 
 The design language is written down in [docs/STYLE.md](docs/STYLE.md). Every layer follows it.
 
@@ -97,9 +97,29 @@ core helpers (`DrawCard`, `DrawLabel`, `DrawCaption`). 3on3NHL-recomp's `src/nhl
 `src/nhl3on3_overlay.cpp` are the reference (it predates `dock::App`, so it wires the pieces by
 hand).
 
-For a launcher, add `wpf/DockTheme.xaml` and `wpf/DockTheme.cs` to the project, merge the XAML
-into `App.xaml`, and set the game's colour from code. Call it again whenever the game being
-built or launched changes; everything accent-coloured fades to the new colour:
+## Adding it to a launcher
+
+`wpf/Dock.Wpf` is a WPF library (.NET 8) both launchers reference. Add it to the launcher's
+`.csproj`:
+
+```xml
+<ProjectReference Include="..\thirdparty\dock-ui\wpf\Dock.Wpf\Dock.Wpf.csproj" />
+```
+
+Merge the styles in `App.xaml`, then set the game's colour from code. Call `SetAccent` again
+whenever the game being built or launched changes; everything accent-coloured fades to it:
+
+```xml
+<Application xmlns:dock="clr-namespace:DockUi;assembly=Dock.Wpf" ...>
+  <Application.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <dock:DockResources/>
+      </ResourceDictionary.MergedDictionaries>
+    </ResourceDictionary>
+  </Application.Resources>
+</Application>
+```
 
 ```csharp
 DockUi.DockTheme.SetAccent(Color.FromRgb(0xFF, 0x6B, 0x3D));
@@ -109,28 +129,64 @@ Launcher XAML must refer to the accent brushes (`Dock.Accent`, `Dock.AccentText`
 `Dock.AccentGlass`, `Dock.AccentGlow`, `Dock.OnAccent`) with `DynamicResource`, or it won't
 follow the change.
 
-Launcher cards blur what is behind them (real frosted glass, which the in-game overlay can't do
-yet). Mark the background layer once on the window's root; every card picks it up:
+What the library gives a launcher:
+
+| Piece | Use |
+|---|---|
+| `Dock.Card`, `Dock.TintedCard` | Glass cards (`ContentControl` styles) |
+| `Dock.Button`, `Dock.AccentButton`, `Dock.LinkButton` | Glass capsule, accent glass (Play), text button |
+| `Dock.Chip`, `Dock.ProgressBar`, `Dock.ScrollViewer` | Glass chip, slim progress bar, slim scroll bars |
+| `Dock.Body`, `Dock.Title`, `Dock.Display`, `Dock.Caption`, `Dock.AccentCaption` | Type |
+| `Glass.Backdrop` | Real frosted glass: cards blur the art behind them |
+| `AchievementsView` + `AchievementStore` | The achievements page, read from the runtime's files |
+| `DockToastHost` + `DockToasts.Show` | Toasts, from any thread |
+| `ProgressRing`, `Capsule.Radius`, `UpperCase` | Building blocks |
+
+**Frosted glass.** Mark the background layer once on the window's root; every card picks it up:
 
 ```xml
-<Grid dock:Glass.Backdrop="{Binding ElementName=Art}">   <!-- xmlns:dock="clr-namespace:DockUi" -->
+<Grid dock:Glass.Backdrop="{Binding ElementName=Art}">
   <Image x:Name="Art" Source="..."/>
   <ContentControl Style="{StaticResource Dock.Card}"> ... </ContentControl>
 </Grid>
 ```
 
 The backdrop must be a sibling layer behind the cards, never an element that contains them.
-Cards with no backdrop fall back to the denser in-game glass. To see a style change without
-building a launcher, render `tools/wpf-preview/preview.xaml` to a PNG:
+Cards with no backdrop fall back to the denser in-game glass.
+
+**Achievements.** The ReX runtime keeps a game's list and unlocks in
+`<user data>\achievements` (`<title id>.list.json`, `icons\`, `<title id>.toml`):
+
+```xml
+<dock:AchievementsView x:Name="Achievements" Product="My Game Arcade" CloseRequested="Back"/>
+```
+
+```csharp
+Achievements.Summary = AchievementStore.Load(achievementsDir, "58410975");  // null until played once
+```
+
+It works with the mouse and keys (Esc back, arrows switch tabs); call `Replay()` when showing it
+again to replay the opening.
+
+**Toasts.** Put `<dock:DockToastHost/>` last in the window's root grid, then
+`DockToasts.Show("BUILD COMPLETE", "Recompiled 41,208 functions")` from anywhere
+(`reward: true` and an `icon` for unlocks).
+
+**Previews.** To see a change without building a launcher, render a scene to a PNG. The
+achievements scene can use a real achievements folder:
 
 ```powershell
 dotnet run --project tools/wpf-preview -- tools\wpf-preview\preview.xaml preview.png "#FF6B3D"
 ```
 
+```powershell
+dotnet run --project tools/wpf-preview -- tools\wpf-preview\preview-achievements.xaml ach.png "#4DB8FF" "$env:USERPROFILE\Documents\nhl3on3\achievements" 58410975
+```
+
 ## Known limits
 
 - In game the glass is faked: gradient strips, rim and shadow, with no backdrop blur. Real
-  blur needs a render pass in the SDK. Launchers already blur (`wpf/DockGlass.cs`).
+  blur needs a render pass in the SDK. Launchers already blur (`wpf/Dock.Wpf/DockGlass.cs`).
 - The ReX layer follows the ReXGlue SDK's `AchievementStore`, `ImGuiDialog` and icon cache
   APIs. An SDK update that changes them breaks the ReX layer, not the core.
 

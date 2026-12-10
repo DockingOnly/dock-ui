@@ -2,14 +2,11 @@
   Dock UI for WPF launchers: the same liquid glass as the in-game overlays.
   Mirrors dock::Theme and dock::DrawGlass (include/dock/dock_ui.h) and docs/STYLE.md.
 
-  Merge it in App.xaml:
-    <ResourceDictionary.MergedDictionaries>
-      <ResourceDictionary Source="DockTheme.xaml"/>
-    </ResourceDictionary.MergedDictionaries>
+  Part of the Dock.Wpf library. Merge it in App.xaml with <dock:DockResources/>
+  (xmlns:dock="clr-namespace:DockUi;assembly=Dock.Wpf"); see DockResources.cs.
 
-  The accent is the only per-game colour. Set it from code (DockTheme.cs), at startup or
-  whenever the game being built or launched changes; everything accent-coloured follows,
-  with a short fade:
+  The accent is the only per-game colour. Set it from code, at startup or whenever the game
+  being built or launched changes; everything accent-coloured follows with a short fade:
     DockUi.DockTheme.SetAccent(Color.FromRgb(0xFF, 0x6B, 0x3D));
 
   Everything that uses the accent refers to it with DynamicResource, so it can change live.
@@ -162,7 +159,7 @@
     <Setter Property="Background" Value="#14FFFFFF"/>
     <Setter Property="BorderBrush" Value="{StaticResource Dock.GlassRim}"/>
     <Setter Property="BorderThickness" Value="1"/>
-    <Setter Property="CornerRadius" Value="999"/>
+    <Setter Property="CornerRadius" Value="{Binding ActualHeight, RelativeSource={RelativeSource Self}, Converter={x:Static dock:Capsule.Radius}}"/>
     <Setter Property="Padding" Value="12,6"/>
   </Style>
 
@@ -184,10 +181,10 @@
             <Grid.RenderTransform>
               <ScaleTransform x:Name="Press" ScaleX="1" ScaleY="1"/>
             </Grid.RenderTransform>
-            <Border CornerRadius="999" Background="{TemplateBinding Background}"/>
-            <Border x:Name="Gloss" CornerRadius="999" Background="{StaticResource Dock.GlassGloss}" Opacity="0.55"/>
-            <Border x:Name="Hover" CornerRadius="999" Background="#1AFFFFFF" Opacity="0"/>
-            <Border x:Name="Rim" CornerRadius="999" BorderThickness="1" BorderBrush="{StaticResource Dock.GlassRim}"/>
+            <Border CornerRadius="{Binding ActualHeight, RelativeSource={RelativeSource Self}, Converter={x:Static dock:Capsule.Radius}}" Background="{TemplateBinding Background}"/>
+            <Border x:Name="Gloss" CornerRadius="{Binding ActualHeight, RelativeSource={RelativeSource Self}, Converter={x:Static dock:Capsule.Radius}}" Background="{StaticResource Dock.GlassGloss}" Opacity="0.55"/>
+            <Border x:Name="Hover" CornerRadius="{Binding ActualHeight, RelativeSource={RelativeSource Self}, Converter={x:Static dock:Capsule.Radius}}" Background="#1AFFFFFF" Opacity="0"/>
+            <Border x:Name="Rim" CornerRadius="{Binding ActualHeight, RelativeSource={RelativeSource Self}, Converter={x:Static dock:Capsule.Radius}}" BorderThickness="1" BorderBrush="{StaticResource Dock.GlassRim}"/>
             <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="Center"
                               VerticalAlignment="Center"/>
           </Grid>
@@ -249,6 +246,103 @@
   <Style x:Key="Dock.AccentButton" TargetType="Button" BasedOn="{StaticResource Dock.Button}">
     <Setter Property="Background" Value="{DynamicResource Dock.AccentGlass}"/>
     <Setter Property="Foreground" Value="{DynamicResource Dock.OnAccent}"/>
+  </Style>
+
+  <!-- A slim glass progress bar (builds, downloads): a faint track, an accent fill with a gloss. -->
+  <Style x:Key="Dock.ProgressBar" TargetType="ProgressBar">
+    <Setter Property="Height" Value="6"/>
+    <Setter Property="Foreground" Value="{DynamicResource Dock.Accent}"/>
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="ProgressBar">
+          <Grid>
+            <Border x:Name="PART_Track" CornerRadius="3" Background="#1FFFFFFF"/>
+            <Border x:Name="PART_Indicator" HorizontalAlignment="Left" CornerRadius="3"
+                    Background="{TemplateBinding Foreground}">
+              <Border CornerRadius="3" Background="{StaticResource Dock.GlassGloss}" Opacity="0.6"/>
+            </Border>
+          </Grid>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <!-- Text that acts as a button (secondary actions): dim, brightening on hover. -->
+  <Style x:Key="Dock.LinkButton" TargetType="Button">
+    <Setter Property="Foreground" Value="{StaticResource Dock.TextDim}"/>
+    <Setter Property="FontFamily" Value="{StaticResource Dock.Font}"/>
+    <Setter Property="FontSize" Value="14"/>
+    <Setter Property="Cursor" Value="Hand"/>
+    <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="Button">
+          <ContentPresenter Margin="{TemplateBinding Padding}"/>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+    <Style.Triggers>
+      <Trigger Property="IsMouseOver" Value="True">
+        <Setter Property="Foreground" Value="{StaticResource Dock.Text}"/>
+      </Trigger>
+      <Trigger Property="IsKeyboardFocused" Value="True">
+        <Setter Property="Foreground" Value="{DynamicResource Dock.AccentText}"/>
+      </Trigger>
+    </Style.Triggers>
+  </Style>
+
+  <!-- Slim scroll bars like the in-game list: no track, a thin glass thumb that firms up on hover. -->
+  <Style x:Key="Dock.ScrollThumb" TargetType="Thumb">
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="Thumb">
+          <Border x:Name="Bar" CornerRadius="3" Background="#1FFFFFFF"/>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+              <Setter TargetName="Bar" Property="Background" Value="#38FFFFFF"/>
+            </Trigger>
+            <Trigger Property="IsDragging" Value="True">
+              <Setter TargetName="Bar" Property="Background" Value="#4DFFFFFF"/>
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+  <Style x:Key="Dock.ScrollBar" TargetType="ScrollBar">
+    <Setter Property="Width" Value="6"/>
+    <Setter Property="MinWidth" Value="6"/>
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="ScrollBar">
+          <Track x:Name="PART_Track" IsDirectionReversed="True">
+            <Track.Thumb>
+              <Thumb Style="{StaticResource Dock.ScrollThumb}"/>
+            </Track.Thumb>
+          </Track>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+  <Style x:Key="Dock.ScrollViewer" TargetType="ScrollViewer">
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="ScrollViewer">
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*"/>
+              <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <ScrollContentPresenter Grid.Column="0" Margin="{TemplateBinding Padding}"
+                                    CanContentScroll="{TemplateBinding CanContentScroll}"/>
+            <ScrollBar x:Name="PART_VerticalScrollBar" Grid.Column="1" Style="{StaticResource Dock.ScrollBar}"
+                       Value="{TemplateBinding VerticalOffset}" Maximum="{TemplateBinding ScrollableHeight}"
+                       ViewportSize="{TemplateBinding ViewportHeight}"
+                       Visibility="{TemplateBinding ComputedVerticalScrollBarVisibility}"/>
+          </Grid>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
   </Style>
 
   <!-- Type -->

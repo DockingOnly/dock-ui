@@ -1,7 +1,7 @@
 <!-- A launcher-like screen: game art behind, a tinted main card, a toast. -->
 <Grid xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
       xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-      xmlns:dock="clr-namespace:DockUi;assembly=DockPreview"
+      xmlns:dock="clr-namespace:DockUi;assembly=Dock.Wpf"
       Width="760" Height="440" ClipToBounds="True" dock:Glass.Backdrop="{Binding ElementName=Art}">
   <!-- The art layer the cards blur. A sibling of the cards, never their parent. -->
   <Grid x:Name="Art">

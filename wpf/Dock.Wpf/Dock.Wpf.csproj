@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Dock UI for WPF launchers: the liquid-glass theme, live accent, backdrop blur, the
+       achievements list and toasts. Launchers reference this project:
+         <ProjectReference Include="..\thirdparty\dock-ui\wpf\Dock.Wpf\Dock.Wpf.csproj" /> -->
+  <PropertyGroup>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>DockUi</RootNamespace>
+    <AssemblyName>Dock.Wpf</AssemblyName>
+    <LangVersion>latest</LangVersion>
+  </PropertyGroup>
+</Project>
