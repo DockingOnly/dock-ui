@@ -21,7 +21,7 @@ The design language is written down in [docs/STYLE.md](docs/STYLE.md). Every lay
 ## Adding it to a game
 
 ```powershell
-git submodule add <dock-ui remote or path> thirdparty/dock-ui
+git submodule add https://github.com/DockingOnly/dock-ui.git thirdparty/dock-ui
 ```
 
 In the game's `CMakeLists.txt`, after `rexglue_setup_target(...)`:

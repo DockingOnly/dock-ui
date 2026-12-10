@@ -6,7 +6,7 @@
       INTERFACE libraries, style guide).
 - [ ] Switch 3on3NHL-recomp to the submodule (`thirdparty/dock-ui`, link `dock_ui_rex`,
       delete `src/dock`). Wait until its current feature branch is committed.
-- [ ] Give this repo a GitHub remote so the games' submodules can point at it.
+- [x] GitHub remote: https://github.com/DockingOnly/dock-ui (public)
 
 ## Components
 
