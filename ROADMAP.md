@@ -19,7 +19,7 @@
 - [x] Bundle an open font (Inter 4.1, OFL) so Linux builds look the same without installed fonts
 - [x] Shared launcher library `wpf/Dock.Wpf`: theme, buttons, progress bar, scroll bars,
       achievements page (`AchievementsView`, `AchievementStore`) and toasts
-- [ ] Move the 3on3NHL and nbajam launchers onto `Dock.Wpf`
+- [ ] Move the 3on3NHL and nbajam launchers onto `Dock.Wpf` (nbajam done Dec 10 2026; 3on3NHL left)
 - [ ] A shared launcher core: build pipeline, toolchain, STFS, updater are ~90% the same in both
 - [ ] A shared settings/menu sheet (video, controls) so games stop drawing their own
 - [x] Real backdrop blur in launchers (`wpf/Dock.Wpf/DockGlass.cs`)
@@ -30,7 +30,7 @@
 | Game | Engine | In-game | Launcher | Notes |
 |---|---|---|---|---|
 | 3on3NHL-recomp | ReX | Done (in-tree) | Not yet | Origin; move to submodule |
-| nbajam-recomp (OFE Plus) | ReX | Done on its `dock-ui` branch (Dec 10 2026), not merged | Not yet | First game on `dock::App`; unlock toasts stay out while RecompLauncher shows its popup |
+| nbajam-recomp (OFE Plus) | ReX | Done (Dec 10 2026) | Done (Dec 10 2026) | First game on `dock::App`; unlock toasts stay out while RecompLauncher shows its popup. The game writes `584111EC.list.json` and icons for the launcher's page |
 | blur-recomp | ReX | Not yet | none | |
 | nflblitz-recomp | ReX | Not yet | none | |
 | nhl legacy recomp | ReX | Not yet | none | |
