@@ -30,7 +30,7 @@
 | Game | Engine | In-game | Launcher | Notes |
 |---|---|---|---|---|
 | 3on3NHL-recomp | ReX | Done (in-tree) | Not yet | Origin; move to submodule |
-| nbajam-recomp (OFE Plus) | ReX | Not yet | Not yet | Has its own achievements overlay (`nbajam_recomp_achievements`) to replace |
+| nbajam-recomp (OFE Plus) | ReX | Done on its `dock-ui` branch (Dec 10 2026), not merged | Not yet | First game on `dock::App`; unlock toasts stay out while RecompLauncher shows its popup |
 | blur-recomp | ReX | Not yet | none | |
 | nflblitz-recomp | ReX | Not yet | none | |
 | nhl legacy recomp | ReX | Not yet | none | |
