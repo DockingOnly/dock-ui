@@ -175,7 +175,7 @@ void DrawAchievement(ImDrawList* dl, const Item& item, ImVec2 min, float life, f
   DrawLabel(dl, Font::kTitle, ImVec2(tx, ty + CaptionHeight() + 2.0f), Col(t.text, alpha),
            FitText(Font::kTitle, a.label, text_w));
 
-  DrawSheen(dl, min, max, (life - 0.3f) / 1.1f, 0.10f);
+  DrawSheen(dl, min, max, (life - 0.3f) / 1.1f, 0.10f, 26.0f);
   DrawTimeBar(dl, min, max, 1.0f - life / kAchievementSeconds, t.reward, alpha);
 }
 

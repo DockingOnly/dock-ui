@@ -452,6 +452,125 @@ void DrawRichLine(ImDrawList* dl, Font font, ImVec2 pos, float alpha, std::strin
 
 namespace {
 
+// --- Shapes clipped to a rounded rectangle. ImGui clips to rectangles only, so a glow clipped
+// that way spills into the square corners outside a panel's rounding; these clip the shape
+// itself. All polygons are convex and clockwise on screen (ImGui's anti-aliasing needs that).
+
+void RoundedRectPoints(ImVec2 min, ImVec2 max, float r, std::vector<ImVec2>& out) {
+  out.clear();
+  r = std::max(0.0f, std::min(r, std::min(max.x - min.x, max.y - min.y) * 0.5f));
+  const struct {
+    float x, y, a0;
+  } corners[4] = {{min.x + r, min.y + r, kPi},
+                  {max.x - r, min.y + r, kPi * 1.5f},
+                  {max.x - r, max.y - r, 0.0f},
+                  {min.x + r, max.y - r, kPi * 0.5f}};
+  const int steps = r > 0.0f ? 8 : 0;
+  for (const auto& c : corners) {
+    for (int s = 0; s <= steps; ++s) {
+      const float a = c.a0 + kPi * 0.5f * float(s) / float(std::max(steps, 1));
+      out.emplace_back(c.x + std::cos(a) * r, c.y + std::sin(a) * r);
+    }
+  }
+}
+
+void CirclePoints(ImVec2 center, float radius, std::vector<ImVec2>& out) {
+  out.clear();
+  constexpr int kSteps = 48;
+  for (int s = 0; s < kSteps; ++s) {
+    const float a = kPi * 2.0f * float(s) / float(kSteps);
+    out.emplace_back(center.x + std::cos(a) * radius, center.y + std::sin(a) * radius);
+  }
+}
+
+// Cuts `shape` down to the part inside the convex `clip` (Sutherland-Hodgman).
+void ClipConvex(std::vector<ImVec2>& shape, const std::vector<ImVec2>& clip) {
+  if (clip.size() < 3) {
+    shape.clear();
+    return;
+  }
+  // Which side of an edge is inside, from the clip polygon's own centre.
+  ImVec2 centre(0, 0);
+  for (const ImVec2& p : clip) {
+    centre.x += p.x / float(clip.size());
+    centre.y += p.y / float(clip.size());
+  }
+  auto side = [](ImVec2 a, ImVec2 b, ImVec2 p) {
+    return (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x);
+  };
+  std::vector<ImVec2> in;
+  for (size_t e = 0; e < clip.size() && !shape.empty(); ++e) {
+    const ImVec2 a = clip[e];
+    const ImVec2 b = clip[(e + 1) % clip.size()];
+    if (a.x == b.x && a.y == b.y) {
+      continue;
+    }
+    const float inside_sign = side(a, b, centre) >= 0.0f ? 1.0f : -1.0f;
+    in.swap(shape);
+    shape.clear();
+    for (size_t i = 0; i < in.size(); ++i) {
+      const ImVec2 p = in[i];
+      const ImVec2 q = in[(i + 1) % in.size()];
+      const float sp = side(a, b, p) * inside_sign;
+      const float sq = side(a, b, q) * inside_sign;
+      if (sp >= 0.0f) {
+        shape.push_back(p);
+      }
+      if ((sp >= 0.0f) != (sq >= 0.0f)) {
+        const float t = sp / (sp - sq);
+        shape.emplace_back(p.x + (q.x - p.x) * t, p.y + (q.y - p.y) * t);
+      }
+    }
+  }
+}
+
+// A circle filled with `color`, cut to the rounded rectangle.
+void FillCircleInRounded(ImDrawList* dl, ImVec2 center, float radius, ImVec2 min, ImVec2 max,
+                         float rounding, ImU32 color) {
+  static thread_local std::vector<ImVec2> shape, clip;
+  CirclePoints(center, radius, shape);
+  RoundedRectPoints(min, max, rounding, clip);
+  ClipConvex(shape, clip);
+  if (shape.size() >= 3) {
+    dl->AddConvexPolyFilled(shape.data(), int(shape.size()), color);
+  }
+}
+
+// A quad cut to the rounded rectangle, its colour varying left to right from `left` at x0 to
+// `right` at x1.
+void FillBandInRounded(ImDrawList* dl, float x0, float x1, ImU32 left, ImU32 right, ImVec2 min,
+                       ImVec2 max, float rounding) {
+  static thread_local std::vector<ImVec2> shape, clip;
+  shape.assign({ImVec2(x0, min.y), ImVec2(x1, min.y), ImVec2(x1, max.y), ImVec2(x0, max.y)});
+  RoundedRectPoints(min, max, rounding, clip);
+  ClipConvex(shape, clip);
+  if (shape.size() < 3 || x1 <= x0) {
+    return;
+  }
+  const ImVec4 l = ImGui::ColorConvertU32ToFloat4(left);
+  const ImVec4 r = ImGui::ColorConvertU32ToFloat4(right);
+  const ImVec2 uv = ImGui::GetFontTexUvWhitePixel();
+  const int n = int(shape.size());
+  dl->PrimReserve((n - 2) * 3, n);
+  const unsigned int base = dl->_VtxCurrentIdx;
+  for (const ImVec2& p : shape) {
+    dl->PrimWriteVtx(p, uv, ImGui::ColorConvertFloat4ToU32(Mix(l, r, Clamp01((p.x - x0) / (x1 - x0)))));
+  }
+  for (int i = 1; i + 1 < n; ++i) {
+    dl->PrimWriteIdx(ImDrawIdx(base));
+    dl->PrimWriteIdx(ImDrawIdx(base + i));
+    dl->PrimWriteIdx(ImDrawIdx(base + i + 1));
+  }
+}
+
+// The rounding a glass shape gets: `rounding`, or the theme's if negative, capped at a capsule.
+float ShapeRounding(ImVec2 min, ImVec2 max, float rounding) {
+  if (rounding < 0.0f) {
+    rounding = g_theme.rounding;
+  }
+  return std::min(rounding, (max.y - min.y) * 0.5f);
+}
+
 // A rounded rect filled with a vertical gradient: the shape is drawn in horizontal strips, each
 // clipped to its band, so the corners stay round (ImGui's gradient fill has square corners).
 void FillRoundedGradient(ImDrawList* dl, ImVec2 min, ImVec2 max, float rounding, int strips,
@@ -550,12 +669,10 @@ void DrawGlass(ImDrawList* dl, ImVec2 min, ImVec2 max, float alpha, ImVec4 tint,
   if (tw > 0.0f) {
     const float r = std::min(w, h) * 0.9f;
     const ImVec2 c(min.x + r * 0.35f, min.y + r * 0.25f);
-    dl->PushClipRect(min, max, true);
     for (int i = 0; i < 8; ++i) {
-      dl->AddCircleFilled(c, r * (1.0f - float(i) / 8.0f),
-                          Col(ImVec4(tint.x, tint.y, tint.z, 0.018f), alpha), 40);
+      FillCircleInRounded(dl, c, r * (1.0f - float(i) / 8.0f), min, max, rounding,
+                          Col(ImVec4(tint.x, tint.y, tint.z, 0.018f), alpha));
     }
-    dl->PopClipRect();
   }
 
   // Specular rim, lit from the top left; then a faint inner rim that gives the edge thickness.
@@ -602,13 +719,13 @@ void DrawChip(ImDrawList* dl, ImVec2 min, ImVec2 max, float alpha, float strengt
   });
 }
 
-void DrawGlint(ImDrawList* dl, ImVec2 min, ImVec2 max, ImVec2 at, float radius, float strength) {
-  dl->PushClipRect(min, max, true);
+void DrawGlint(ImDrawList* dl, ImVec2 min, ImVec2 max, ImVec2 at, float radius, float strength,
+               float rounding) {
+  rounding = ShapeRounding(min, max, rounding);
   for (int i = 0; i < 10; ++i) {
-    dl->AddCircleFilled(at, radius * (1.0f - float(i) / 10.0f),
-                        Col(ImVec4(1, 1, 1, 0.012f * strength)), 40);
+    FillCircleInRounded(dl, at, radius * (1.0f - float(i) / 10.0f), min, max, rounding,
+                        Col(ImVec4(1, 1, 1, 0.012f * strength)));
   }
-  dl->PopClipRect();
 }
 
 void DrawRing(ImDrawList* dl, ImVec2 center, float radius, float thickness, float fraction,
@@ -691,7 +808,7 @@ void DrawIcon(ImDrawList* dl, ImTextureID texture, ImVec2 min, float size, float
   });
 }
 
-void DrawSheen(ImDrawList* dl, ImVec2 min, ImVec2 max, float t, float strength) {
+void DrawSheen(ImDrawList* dl, ImVec2 min, ImVec2 max, float t, float strength, float rounding) {
   if (t <= 0.0f || t >= 1.0f) {
     return;
   }
@@ -700,10 +817,9 @@ void DrawSheen(ImDrawList* dl, ImVec2 min, ImVec2 max, float t, float strength) 
   const float a = strength * std::sin(t * kPi);
   const ImU32 clear = Col(ImVec4(1, 1, 1, 0));
   const ImU32 lit = Col(ImVec4(1, 1, 1, a));
-  dl->PushClipRect(ImVec2(min.x + 3, min.y + 1), ImVec2(max.x - 3, max.y - 1), true);
-  dl->AddRectFilledMultiColor(ImVec2(cx - band, min.y), ImVec2(cx, max.y), clear, lit, lit, clear);
-  dl->AddRectFilledMultiColor(ImVec2(cx, min.y), ImVec2(cx + band, max.y), lit, clear, clear, lit);
-  dl->PopClipRect();
+  rounding = ShapeRounding(min, max, rounding);
+  FillBandInRounded(dl, cx - band, cx, clear, lit, min, max, rounding);
+  FillBandInRounded(dl, cx, cx + band, lit, clear, min, max, rounding);
 }
 
 }  // namespace dock

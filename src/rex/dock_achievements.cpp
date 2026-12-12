@@ -226,7 +226,7 @@ void AchievementsPanel::OnDraw(ImGuiIO& io) {
       DrawCard(dl, a, b, glass_in, t.accent, 32.0f);
       dl->PopClipRect();
       if (ImGui::IsWindowHovered(ImGuiHoveredFlags_RootAndChildWindows)) {
-        DrawGlint(dl, a, b, io.MousePos, 260.0f, 0.8f * in);
+        DrawGlint(dl, a, b, io.MousePos, 260.0f, 0.8f * in, 32.0f);
       }
     }
 
@@ -401,7 +401,7 @@ void AchievementsPanel::OnDraw(ImGuiIO& io) {
         // the icon's (12 padding + 12).
         DrawChip(ldl, p, q, ra, (done ? 1.25f : 0.8f) * (hovered ? 1.45f : 1.0f), 24.0f);
         if (hovered) {
-          DrawGlint(ldl, p, q, io.MousePos, 90.0f, ra);
+          DrawGlint(ldl, p, q, io.MousePos, 90.0f, ra, 24.0f);
         }
 
         const ImVec2 icon(p.x + 12.0f, p.y + (kRow - kIcon) * 0.5f);

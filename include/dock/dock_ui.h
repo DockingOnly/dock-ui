@@ -114,7 +114,9 @@ void DrawChip(ImDrawList* dl, ImVec2 min, ImVec2 max, float alpha, float strengt
               float rounding = -1.0f);
 // A soft round highlight at `at` (the pointer), clipped to the rectangle: glass answering a
 // finger or a cursor.
-void DrawGlint(ImDrawList* dl, ImVec2 min, ImVec2 max, ImVec2 at, float radius, float strength = 1.0f);
+// `rounding` is the shape's (negative: the theme's), so the light stays inside its corners.
+void DrawGlint(ImDrawList* dl, ImVec2 min, ImVec2 max, ImVec2 at, float radius, float strength = 1.0f,
+               float rounding = -1.0f);
 // Progress ring, `fraction` 0-1, starting at 12 o'clock.
 void DrawRing(ImDrawList* dl, ImVec2 center, float radius, float thickness, float fraction,
               ImVec4 color, float alpha);
@@ -127,6 +129,7 @@ void DrawBadge(ImDrawList* dl, ImVec2 center, float radius, bool done, float alp
 void DrawIcon(ImDrawList* dl, ImTextureID texture, ImVec2 min, float size, float alpha,
               float grey = 0.0f);
 // A light band that sweeps across a rectangle once as `t` goes 0 to 1.
-void DrawSheen(ImDrawList* dl, ImVec2 min, ImVec2 max, float t, float strength);
+void DrawSheen(ImDrawList* dl, ImVec2 min, ImVec2 max, float t, float strength,
+               float rounding = -1.0f);
 
 }  // namespace dock
