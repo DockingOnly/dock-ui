@@ -15,9 +15,12 @@
 #include <fmt/format.h>
 #include <imgui.h>
 #include <rex/ui/imgui_dialog.h>
+#include <rex/ui/immediate_drawer.h>
 #include <rex/ui/overlay/achievement_icon_cache.h>
 
 #include <dock/dock_ui.h>
+
+#include "dock_backdrop.h"
 
 namespace dock {
 namespace {
@@ -45,6 +48,7 @@ std::mutex g_mutex;
 std::deque<Item> g_items;
 
 rex::ui::ImGuiDrawer* g_drawer = nullptr;
+rex::ui::ImmediateDrawer* g_immediate = nullptr;
 std::function<void(std::function<void()>)> g_ui_thread;
 std::function<bool()> g_ready;
 std::unique_ptr<rex::ui::AchievementIconCache> g_icons;  // UI thread
@@ -208,6 +212,7 @@ class ToastDialog final : public rex::ui::ImGuiDialog {
 
  protected:
   void OnDraw(ImGuiIO& io) override {
+    UseBackdrop(g_immediate);
     const float now = Now();
     const bool ready = !g_ready || g_ready();
     std::lock_guard lock(g_mutex);
@@ -311,6 +316,7 @@ void SetupToasts(rex::ui::ImGuiDrawer* drawer, rex::ui::ImmediateDrawer* immedia
                  rex::Runtime* runtime, std::function<void(std::function<void()>)> ui_thread,
                  std::function<bool()> ready) {
   g_drawer = drawer;
+  g_immediate = immediate;
   g_ui_thread = std::move(ui_thread);
   g_ready = std::move(ready);
   if (immediate && runtime) {
@@ -324,6 +330,7 @@ void ShutdownToasts() {
   g_icons.reset();
   g_ui_thread = nullptr;
   g_drawer = nullptr;
+  g_immediate = nullptr;
   std::lock_guard lock(g_mutex);
   g_items.clear();
 }

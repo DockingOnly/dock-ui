@@ -63,6 +63,14 @@ const std::string& FontFace();
 ImFont* GetFont(Font font);
 float FontSize(Font font);
 
+// A texture holding a blurred copy of the whole screen, sampled at (x / display width,
+// y / display height). With one set, DrawGlass lays it under the glass so panels frost what is
+// behind them. `available` says whether it had content last frame: the backdrop draw is made
+// either way (on ReX that draw is what asks the presenter for the blur), but without content
+// the glass keeps its more opaque body. Texture 0 for none. The ReX pieces set this themselves
+// when the SDK has the backdrop blur patch.
+void SetBackdrop(ImTextureID texture, bool available);
+
 // --- Colour and motion ---------------------------------------------------------------------
 
 ImU32 Col(const ImVec4& color, float alpha = 1.0f);

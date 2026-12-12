@@ -91,6 +91,14 @@ Sans, then to ImGui's default font. A game can ship its own family instead
 (`AppOptions::font_dir` or `dock::SetFontDirectory`); one found there wins over everything,
 Segoe UI included. `dock::FontFace()` says which family loaded.
 
+### Frosted glass
+
+With `patches/rexglue/0031-overlay-backdrop-blur.patch` applied to the SDK, the achievements
+panel and toasts blur the game behind them, like the launcher's glass; nothing to change in the
+game. Without the patch they draw as before. A game's own cards get it from `dock::DrawCard`
+too, once `dock::SetBackdrop` has been called that frame (the toasts and panel call it; a game
+drawing cards with neither up calls it from its own dialog: see `src/rex/dock_backdrop.h`).
+
 Anything else the game wants to say goes through `dock::ShowNotice({caption, text, seconds})`,
 from any thread. Small cards of its own (an FPS counter, a paused banner) are drawn with the
 core helpers (`DrawCard`, `DrawLabel`, `DrawCaption`). 3on3NHL-recomp's `src/nhl3on3_app.h` and
@@ -185,8 +193,8 @@ dotnet run --project tools/wpf-preview -- tools\wpf-preview\preview-achievements
 
 ## Known limits
 
-- In game the glass is faked: gradient strips, rim and shadow, with no backdrop blur. Real
-  blur needs a render pass in the SDK. Launchers already blur (`wpf/Dock.Wpf/DockGlass.cs`).
+- In game, real blur needs the SDK patch in `patches/rexglue` (D3D12 only for now). Without it,
+  and on Vulkan, the glass is smoked but doesn't blur what is behind it.
 - The ReX layer follows the ReXGlue SDK's `AchievementStore`, `ImGuiDialog` and icon cache
   APIs. An SDK update that changes them breaks the ReX layer, not the core.
 

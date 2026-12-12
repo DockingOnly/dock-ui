@@ -19,6 +19,8 @@
 
 #include <dock/dock_ui.h>
 
+#include "dock_backdrop.h"
+
 namespace dock {
 namespace {
 
@@ -91,6 +93,7 @@ AchievementsPanel::AchievementsPanel(rex::ui::ImGuiDrawer* drawer,
                                      std::function<void()> close, std::string close_key)
     : ImGuiDialog(drawer),
       achievements_(achievements),
+      immediate_(immediate),
       icons_(std::make_unique<rex::ui::AchievementIconCache>(immediate, runtime)),
       close_(std::move(close)),
       close_key_(std::move(close_key)) {
@@ -164,6 +167,7 @@ float AchievementsPanel::PollController(float dt) {
 }
 
 void AchievementsPanel::OnDraw(ImGuiIO& io) {
+  UseBackdrop(immediate_);
   const Theme& t = GetTheme();
   const float now = float(ImGui::GetTime());
   if (opened_ < 0.0f) {
@@ -215,8 +219,12 @@ void AchievementsPanel::OnDraw(ImGuiIO& io) {
       const ImVec2 c((min.x + max.x) * 0.5f, (min.y + max.y) * 0.5f);
       const ImVec2 hs(w * 0.5f * sc, h * 0.5f * sc);
       const ImVec2 a(c.x - hs.x, c.y - hs.y), b(c.x + hs.x, c.y + hs.y);
+      // Unclipped: the card's shadow reaches past the window, and the window's clip would cut it
+      // off square at the corners.
+      dl->PushClipRectFullScreen();
       dl->AddRectFilled(a, b, Col(ImVec4(0.02f, 0.025f, 0.035f, 0.62f), glass_in), 32.0f);
       DrawCard(dl, a, b, glass_in, t.accent, 32.0f);
+      dl->PopClipRect();
       if (ImGui::IsWindowHovered(ImGuiHoveredFlags_RootAndChildWindows)) {
         DrawGlint(dl, a, b, io.MousePos, 260.0f, 0.8f * in);
       }

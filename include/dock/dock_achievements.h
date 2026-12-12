@@ -52,6 +52,7 @@ class AchievementsPanel final : public rex::ui::ImGuiDialog {
 
   rex::Runtime* runtime_;
   rex::system::AchievementManager* achievements_;
+  rex::ui::ImmediateDrawer* immediate_;
   std::unique_ptr<rex::ui::AchievementIconCache> icons_;
   std::function<void()> close_;
   std::string close_key_;

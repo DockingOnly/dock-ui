@@ -27,6 +27,8 @@ namespace dock {
 namespace {
 
 Theme g_theme;
+ImTextureID g_backdrop{};
+bool g_backdrop_available = false;
 
 struct FontSlot {
   ImFont* font = nullptr;
@@ -222,6 +224,11 @@ bool FindFaces(std::filesystem::path out[4]) {
 
 const Theme& GetTheme() { return g_theme; }
 void SetTheme(Theme theme) { g_theme = std::move(theme); }
+
+void SetBackdrop(ImTextureID texture, bool available) {
+  g_backdrop = texture;
+  g_backdrop_available = texture && available;
+}
 
 void AddFonts(ImFontAtlas* atlas) {
   for (auto& slot : g_fonts) {
@@ -503,7 +510,13 @@ void DrawGlass(ImDrawList* dl, ImVec2 min, ImVec2 max, float alpha, ImVec4 tint,
   const float h = max.y - min.y;
   const int strips = std::clamp(int(h / 6.0f), 6, 24);
   const float tw = tint.w > 0.0f ? 0.22f : 0.0f;
-  const ImVec4 body = Mix(t.surface, ImVec4(tint.x, tint.y, tint.z, t.surface.w), tw);
+  // Only the outermost glass frosts the screen: glass inside glass shows the glass under it.
+  const bool frosted = depth > 0.0f && g_backdrop;
+  ImVec4 body = Mix(t.surface, ImVec4(tint.x, tint.y, tint.z, t.surface.w), tw);
+  if (frosted && g_backdrop_available) {
+    // The blur already softens what's behind, so the smoke can be thinner and let its colour in.
+    body.w *= 0.75f;
+  }
 
   if (depth > 0.0f) {
     // Many faint layers rather than a few strong ones, so no contour lines show; a tight
@@ -515,6 +528,16 @@ void DrawGlass(ImDrawList* dl, ImVec2 min, ImVec2 max, float alpha, ImVec4 tint,
     }
     dl->AddRectFilled(ImVec2(min.x + 1, min.y + 2), ImVec2(max.x - 1, max.y + 2),
                       Col(ImVec4(0, 0, 0, 0.12f * depth), alpha), rounding);
+  }
+  // Frost: the blurred screen behind the panel, dimmed so text stays readable over bright scenes.
+  if (frosted) {
+    const ImVec2 display = ImGui::GetIO().DisplaySize;
+    if (display.x > 0.0f && display.y > 0.0f) {
+      dl->AddImageRounded(g_backdrop, min, max, ImVec2(min.x / display.x, min.y / display.y),
+                          ImVec2(max.x / display.x, max.y / display.y),
+                          Col(ImVec4(0.68f, 0.68f, 0.68f, 1), alpha),
+                          rounding);
+    }
   }
   // Body: smoked glass, lighter at the top where it catches the light.
   FillRoundedGradient(dl, min, max, rounding, strips, [&](float y) {

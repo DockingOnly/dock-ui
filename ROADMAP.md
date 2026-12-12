@@ -23,7 +23,9 @@
 - [ ] A shared launcher core: build pipeline, toolchain, STFS, updater are ~90% the same in both
 - [ ] A shared settings/menu sheet (video, controls) so games stop drawing their own
 - [x] Real backdrop blur in launchers (`wpf/Dock.Wpf/DockGlass.cs`)
-- [ ] Real backdrop blur in game, via an SDK render pass
+- [x] Real backdrop blur in game, via an SDK render pass (`patches/rexglue/0031`, D3D12;
+      checked in nbajam Dec 11 2026)
+- [ ] The same blur in the Vulkan presenter (Linux builds)
 
 ## Back-ports
 
