@@ -6,18 +6,21 @@
 #
 #   add_subdirectory(thirdparty/dock-ui)
 #   target_link_libraries(mygame PRIVATE dock_ui_rex)   # ReX games: toasts + achievements panel
-#   target_link_libraries(mygame PRIVATE dock_ui)       # any ImGui host: the drawing kit only
+#   target_link_libraries(mygame PRIVATE dock_ui)       # any ImGui host: drawing kit + settings sheet
 #   dock_ui_copy_fonts(mygame)                          # Inter in dock-fonts, for non-Windows
 #
-# Game code includes <dock/dock_ui.h>, <dock/dock_toasts.h>, <dock/dock_achievements.h>.
+# Game code includes <dock/dock_ui.h>, <dock/dock_settings.h>, <dock/dock_toasts.h>,
+# <dock/dock_achievements.h>.
 
 cmake_minimum_required(VERSION 3.25)
 project(dock_ui LANGUAGES CXX)
 
-# Core: theme, fonts, glass shapes, text and motion helpers. Needs only ImGui.
+# Core: theme, fonts, glass shapes, text and motion helpers, and the settings sheet. Needs only
+# ImGui.
 add_library(dock_ui INTERFACE)
 target_sources(dock_ui INTERFACE
     ${CMAKE_CURRENT_SOURCE_DIR}/src/core/dock_ui.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/core/dock_settings.cpp
 )
 target_include_directories(dock_ui INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_compile_features(dock_ui INTERFACE cxx_std_20)

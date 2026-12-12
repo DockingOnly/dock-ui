@@ -78,5 +78,17 @@ Key prompts are written `{F7}` in text and drawn as glass key caps.
   close button, a click outside, or B / Back on a controller, fading out in 0.2 s. On a pad, LB / RB switch tabs,
   the sticks scroll (speed grows with tilt) and D-pad steps glide a row at a time; the footer
   hints follow whichever input was used last.
+- **Settings sheet**: centred glass sheet, denser than a toast (text over the game's own text
+  must read) with the accent only half-tinted. Product caption, a Display "Settings" title and
+  one line saying changes save at once; section tabs as a segmented control whose thumb glides;
+  rows as glass chips with an accent pip on the focused one, the value in a glass well between
+  arrows (an arrow fades at its end of the list) and a dot per choice under it; "Next start"
+  and "Set at launch" as faint captions after the label. The focused row's help sits under the
+  rows. Footer: key hints for the input used last (arrow keys are drawn as chevrons) and
+  Restore defaults, which turns gold and asks "Restore all?" before acting. Long sections
+  scroll with a thin thumb; the sheet's top stays put and its height glides to the section.
+  A risky display change shows "Keep? 14" on its row and a gold "Keep this setting?" footer
+  with Put back and Keep (accent glass). Changes waiting for a restart say "Restart to apply"
+  in gold on their row, and the subtitle turns gold to count them.
 - **Status card**: small capsule card (for example the FPS counter), Title value + captions.
 - **Paused card**: dimmed backdrop + tinted card with a caption, a Display title and a body line.

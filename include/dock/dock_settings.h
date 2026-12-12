@@ -1,0 +1,142 @@
+// Dock UI settings sheet: the in-game PC settings menu every recomp shares.
+//
+// A game describes its settings as rows (a label, a few values in plain words, a line of help)
+// and the sheet does the rest: one glass sheet with a tab per section, a row per setting, the
+// focused row's help under the list, and a footer with key hints and Restore defaults. Mouse,
+// keyboard and controller drive it the same way: up and down pick a row, left and right change
+// it, LB / RB (Tab) switch section, A (Enter) presses, B (Esc) closes.
+//
+// The sheet knows nothing about any SDK: a row reads and writes its setting through the
+// callbacks the game gives it. It needs only ImGui and Dock UI's core, so it works on any host:
+// the ReX layer's SDK, ReXGlue SDK 0.13 overlays (NHL Legacy, where this started), or anything
+// else that draws ImGui.
+//
+//   dock::SettingsSheet sheet({.restore_defaults = ..., .on_close = [] { HideMenu(); }});
+//   sheet.SetRows(BuildRows());
+//   sheet.Open();
+//   // every frame while it shows:
+//   sheet.SetPad(ReadPad());  // optional: the host's controller, when ImGui has none
+//   if (!sheet.Draw(io)) { /* it has faded out */ }
+//
+// Style: docs/STYLE.md, "Settings sheet".
+
+#pragma once
+
+#include <cstdint>
+#include <functional>
+#include <memory>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+#include <imgui.h>
+
+namespace dock {
+
+// One setting, in the player's words.
+struct SettingRow {
+  // The tab it sits under. Sections show in the order their first row comes.
+  std::string section;
+  std::string label;
+  // One or two sentences, shown under the list while the row has focus.
+  std::string help;
+
+  // A choice row: its values in order, the one in effect, and how to pick one.
+  std::vector<std::string> choices;
+  // The index of the value in effect, or -1 when none of them is (shown as "Custom").
+  std::function<int()> current;
+  // Applies a value (and saves it). Returns an empty string, or what went wrong, which the
+  // sheet shows in its footer.
+  std::function<std::string(int)> choose;
+
+  // A button row (no choices): the button's text ("Open", "Show / hide") and what it does.
+  std::string button;
+  std::function<void()> press;
+
+  // The value takes effect when the game next starts: the row is marked "Next start", and
+  // "Restart to apply" once its value differs from the one the game started with.
+  bool next_start = false;
+  // A change that can leave the screen black or unreadable (window mode, display, resolution):
+  // the sheet asks "Keep this setting?" and puts the old value back after 15 s, on B / Esc, or
+  // if the sheet closes first, as Windows does with its own display settings.
+  bool confirm = false;
+  // True while something above the sheet holds the value (the command line): the row shows its
+  // value, dimmed and marked "Set at launch", and can't be changed.
+  std::function<bool()> locked;
+};
+
+// A controller as the host reads it, for hosts that don't give ImGui the pads (ReXGlue SDK
+// 0.13 hides them from ImGui while an overlay shows). Buttons use XInput's bits.
+struct PadState {
+  bool connected = false;
+  uint16_t buttons = 0;
+  int16_t left_x = 0, left_y = 0;
+
+  static constexpr uint16_t kUp = 0x0001, kDown = 0x0002, kLeft = 0x0004, kRight = 0x0008;
+  static constexpr uint16_t kStart = 0x0010, kBack = 0x0020;
+  static constexpr uint16_t kLB = 0x0100, kRB = 0x0200;
+  static constexpr uint16_t kA = 0x1000, kB = 0x2000, kX = 0x4000, kY = 0x8000;
+};
+
+// What a key press means to the sheet. Send() takes these, for scripted tests.
+enum class SheetInput { kUp, kDown, kLeft, kRight, kAccept, kClose, kPrevSection, kNextSection, kDefaults };
+
+struct SettingsSheetOptions {
+  std::string title = "Settings";
+  std::string subtitle = "Changes apply and are saved as you make them.";
+  // Puts every row back to its default. Null: no Restore defaults button and no Y.
+  // Returns an empty string, or what went wrong. The sheet asks for a second press first.
+  std::function<std::string()> restore_defaults;
+  // Called when the player closes the sheet (B, Esc, the close button, a click outside, Back and
+  // Start together), as the fade-out starts. The host hides its overlay when Draw returns false.
+  std::function<void()> on_close;
+  // Extra keyboard hints after the sheet's own, as {key, text}: {"F4", "Every setting"}.
+  std::vector<std::pair<std::string, std::string>> key_hints;
+  // Width in Dock UI units (pixels at 1080p), and the most rows shown before the list scrolls.
+  float width = 880.0f;
+  int visible_rows = 8;
+  // Pixels per unit. 0: the window's height over 1080 (at least 0.9, shrunk to fit), which
+  // suits a host that hands ImGui the window's real pixels and one whose drawer scales alike.
+  float scale = 0.0f;
+  // Dim the game behind the sheet.
+  bool dim = true;
+  // Back and Start held together close it (the chord games use to open it). The chord that
+  // opened the sheet must be let go first.
+  bool pad_chord_closes = true;
+};
+
+class SettingsSheet {
+ public:
+  explicit SettingsSheet(SettingsSheetOptions options = {});
+  ~SettingsSheet();
+  SettingsSheet(const SettingsSheet&) = delete;
+  SettingsSheet& operator=(const SettingsSheet&) = delete;
+
+  // The rows, in order. Rows may be replaced while the sheet shows (a display was plugged in):
+  // the section and row in focus stay where they were when they still exist.
+  void SetRows(std::vector<SettingRow> rows);
+  const std::vector<SettingRow>& rows() const;
+
+  // Plays the opening animation from the first section (or `section`, by name).
+  void Open(std::string_view section = {});
+  // Plays the closing fade; Draw returns false once it ends. Calls options.on_close.
+  void Close();
+  bool closing() const;
+
+  // Draws the sheet into the current ImGui frame. Returns false once it has closed and faded.
+  bool Draw(ImGuiIO& io);
+
+  // The host's controller this frame (see PadState). Not needed when ImGui has the pads.
+  void SetPad(const PadState& pad);
+  // A key press from a script, handled at the next Draw as if from a controller.
+  void Send(SheetInput input);
+  // Shows a line in the footer until the next change (a save that failed, say).
+  void SetStatus(std::string text);
+
+ private:
+  struct State;
+  std::unique_ptr<State> s_;
+};
+
+}  // namespace dock

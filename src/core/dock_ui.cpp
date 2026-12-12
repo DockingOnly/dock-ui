@@ -36,6 +36,7 @@ struct FontSlot {
   float size = 0.0f;
 };
 FontSlot g_fonts[4];
+float g_scale = 1.0f;  // SetScale: pixels per Dock UI unit for text
 
 constexpr float kCaptionTracking = 1.3f;
 constexpr float kPi = 3.14159265358979f;
@@ -51,6 +52,7 @@ FontSlot Slot(Font font) {
       slot.size = kSizes[int(font)];
     }
   }
+  slot.size *= g_scale;
   return slot;
 }
 
@@ -226,10 +228,15 @@ bool FindFaces(std::filesystem::path out[4]) {
 const Theme& GetTheme() { return g_theme; }
 void SetTheme(Theme theme) { g_theme = std::move(theme); }
 
+void SetScale(float scale) { g_scale = scale > 0.0f ? scale : 1.0f; }
+float GetScale() { return g_scale; }
+
 void SetBackdrop(ImTextureID texture, bool available) {
   g_backdrop = texture;
   g_backdrop_available = texture && available;
 }
+
+bool BackdropAvailable() { return g_backdrop_available; }
 
 void AddFonts(ImFontAtlas* atlas) {
   for (auto& slot : g_fonts) {
@@ -349,7 +356,7 @@ void DrawLabel(ImDrawList* dl, Font font, ImVec2 pos, ImU32 color, std::string_v
   const FontSlot s = Slot(font);
   const ImVec2 p(std::round(pos.x), std::round(pos.y));
   // A soft shadow keeps text readable over a bright game behind the glass.
-  dl->AddText(s.font, s.size, ImVec2(p.x, p.y + 1.0f), ShadowFor(color, 0.35f), text.data(),
+  dl->AddText(s.font, s.size, ImVec2(p.x, p.y + g_scale), ShadowFor(color, 0.35f), text.data(),
               text.data() + text.size());
   dl->AddText(s.font, s.size, p, color, text.data(), text.data() + text.size());
 }
@@ -449,7 +456,7 @@ float CaptionWidth(std::string_view text) {
     width += s.font->CalcTextSizeA(s.size, FLT_MAX, 0.0f, b, e).x;
     ++chars;
   });
-  return width + kCaptionTracking * float(chars ? chars - 1 : 0);
+  return width + kCaptionTracking * g_scale * float(chars ? chars - 1 : 0);
 }
 
 void DrawCaption(ImDrawList* dl, ImVec2 pos, ImU32 color, std::string_view text) {
@@ -460,9 +467,9 @@ void DrawCaption(ImDrawList* dl, ImVec2 pos, ImU32 color, std::string_view text)
   const ImU32 shadow = ShadowFor(color, 0.3f);
   // One character at a time, for the tracking.
   ForEachChar(up, [&](const char* b, const char* e) {
-    dl->AddText(s.font, s.size, ImVec2(x, y + 1.0f), shadow, b, e);
+    dl->AddText(s.font, s.size, ImVec2(x, y + g_scale), shadow, b, e);
     dl->AddText(s.font, s.size, ImVec2(x, y), color, b, e);
-    x += s.font->CalcTextSizeA(s.size, FLT_MAX, 0.0f, b, e).x + kCaptionTracking;
+    x += s.font->CalcTextSizeA(s.size, FLT_MAX, 0.0f, b, e).x + kCaptionTracking * g_scale;
   });
 }
 
@@ -491,7 +498,7 @@ void SplitRich(std::string_view line, TextFn text, CapFn cap) {
 }
 
 float CapWidth(std::string_view label) {
-  return MeasureText(Font::kCaption, label).x + kCapPadX * 2;
+  return MeasureText(Font::kCaption, label).x + kCapPadX * 2 * g_scale;
 }
 
 }  // namespace
@@ -500,7 +507,8 @@ float RichLineWidth(Font font, std::string_view line) {
   float width = 0.0f;
   SplitRich(
       line, [&](std::string_view t) { width += MeasureText(font, t).x; },
-      [&](std::string_view k) { width += CapWidth(k) + kCapGap; });
+
+      [&](std::string_view k) { width += CapWidth(k) + kCapGap * g_scale; });
   return width;
 }
 
@@ -516,15 +524,15 @@ void DrawRichLine(ImDrawList* dl, Font font, ImVec2 pos, float alpha, std::strin
       },
       [&](std::string_view key) {
         const float w = CapWidth(key);
-        const float h = FontSize(Font::kCaption) + 9.0f;
-        const ImVec2 a(x, pos.y + (line_h - h) * 0.5f - 1.0f);
+        const float h = FontSize(Font::kCaption) + 9.0f * g_scale;
+        const ImVec2 a(x, pos.y + (line_h - h) * 0.5f - g_scale);
         const ImVec2 b(x + w, a.y + h);
         // A key cap: a small glass chip.
-        DrawChip(dl, a, b, alpha, 1.4f, 7.0f);
+        DrawChip(dl, a, b, alpha, 1.4f, 7.0f * g_scale);
         const ImVec2 size = MeasureText(Font::kCaption, key);
         DrawLabel(dl, Font::kCaption, ImVec2(a.x + (w - size.x) * 0.5f, a.y + (h - size.y) * 0.5f),
                  Col(t.text, alpha), key);
-        x += w + kCapGap;
+        x += w + kCapGap * g_scale;
       });
 }
 

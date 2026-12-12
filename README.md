@@ -12,7 +12,7 @@ ones get it back-ported (see [ROADMAP.md](ROADMAP.md)).
 
 | Layer | Path | Needs | Gives you |
 |---|---|---|---|
-| Core | `include/dock/dock_ui.h`, `src/core` | ImGui | Theme, fonts, glass card/chip, ring, badges, key caps, easing and spring |
+| Core | `include/dock/dock_ui.h`, `dock_settings.h`, `src/core` | ImGui | Theme, fonts, glass card/chip, ring, badges, key caps, easing and spring; the in-game PC settings sheet |
 | ReX | `include/dock/dock_app.h`, `dock_toasts.h`, `dock_achievements.h`, `src/rex` | ReXGlue SDK | One-step setup (`dock::App`), stacked toasts, achievement unlock toasts, the achievements panel with controller support |
 | WPF | `wpf/Dock.Wpf` (library) | .NET 8 WPF | Launcher glass cards, buttons and type matching the in-game glass, live accent switch, real backdrop blur, the achievements page and toasts |
 
@@ -106,6 +106,66 @@ from any thread. Small cards of its own (an FPS counter, a paused banner) are dr
 core helpers (`DrawCard`, `DrawLabel`, `DrawCaption`). 3on3NHL-recomp's `src/nhl3on3_app.h` and
 `src/nhl3on3_overlay.cpp` are the reference (it predates `dock::App`, so it wires the pieces by
 hand).
+
+### Settings sheet
+
+Every game gets the same PC settings menu: one glass sheet, a tab per section (Display,
+Graphics, Audio, Controls, ...), a row per setting with its value between arrows, the focused
+row's help under the list, and a footer with key hints and Restore defaults. Mouse, keyboard and
+controller drive it alike. It is in the core layer, so it works on any SDK: the game only says
+what its settings are, in the player's words.
+
+```cpp
+#include <dock/dock_settings.h>
+
+std::vector<dock::SettingRow> rows;
+rows.push_back({
+    .section = "Display",
+    .label = "Picture shape",
+    .help = "Keep 16:9 adds black bars on wider displays, so nothing is stretched.",
+    .choices = {"Keep 16:9", "Fill the screen"},
+    .current = [] { return GetLetterbox() ? 0 : 1; },
+    .choose = [](int i) { return SetLetterboxAndSave(i == 0); },  // "" or what went wrong
+});
+rows.push_back({.section = "Diagnostics", .label = "Open the logs folder",
+                .help = "The game's logs, for a bug report.",
+                .button = "Open", .press = [] { OpenLogs(); }});
+
+dock::SettingsSheet sheet({.restore_defaults = [] { return ResetAndSave(); },
+                           .on_close = [] { /* the player closed it; it fades now */ },
+                           .key_hints = {{"F4", "Every setting"}}});
+sheet.SetRows(std::move(rows));
+sheet.Open();
+
+// In the overlay's draw, every frame while it shows:
+sheet.SetPad(pad);         // only if the host doesn't give ImGui the controllers
+if (!sheet.Draw(io)) {     // false once it has faded out: hide the overlay
+}
+```
+
+A row can also be:
+
+- `confirm`: for window mode, display, window size and anything else that can leave the screen
+  black. After a change the sheet asks "Keep this setting?" and puts the old value back after
+  15 s, on B / Esc, or if the sheet closes or goes away first, as Windows does with its display
+  settings. While it asks, nothing else can change.
+- `next_start`: applies at the next launch. Marked "Next start"; once the value differs from
+  the one the game started with it says "Restart to apply", and the subtitle counts the changes
+  waiting for a restart. Changing it back clears it.
+- `locked`: a callback, true while the command line holds the value (shown dimmed as "Set at
+  launch").
+`current` returns -1 when the value is none of the choices ("Custom"). Left and right stop at
+the ends; A, Enter and a click on the value go round. Sections taller than `visible_rows` (8)
+scroll, and the sheet's height follows the section shown.
+
+The sheet scales itself to the window (its height over 1080, at least 0.9), so it suits hosts
+that hand ImGui the window's real pixels (ReXGlue SDK 0.13) as well as the ReX layer's. Its
+text uses `dock::SetScale`, which a game can also use for its own cards (`dock::ScaleScope`).
+For tests, `sheet.Send(dock::SheetInput::kDown)` presses a key as a controller would.
+
+NHL Legacy's F1 menu (`src/nhllegacy_menu.cpp` in nhl-legacy-recomp) is where it started; its
+rows map SDK 0.13 settings (`rex::SettingsRegistry`) to choices, a choice setting one or more
+settings at once.
 
 ## Adding it to a launcher
 

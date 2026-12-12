@@ -41,6 +41,25 @@ struct Theme {
 const Theme& GetTheme();
 void SetTheme(Theme theme);
 
+// Pixels per Dock UI unit for the text helpers below (sizes, tracking, key caps, shadows) and
+// FontSize. Leave it at 1 where the host's drawer already scales ImGui to the window (the ReX
+// layer's SDK). A host that hands ImGui the window's real pixels (ReXGlue SDK 0.13 overlays)
+// sets it around its drawing, usually to the window's height over 1080; ScaleScope does that
+// and puts the old value back. Shapes take pixel coordinates already, so only their default
+// rounding is unscaled: pass rounding in pixels there.
+void SetScale(float scale);
+float GetScale();
+class ScaleScope {
+ public:
+  explicit ScaleScope(float scale) : old_(GetScale()) { SetScale(scale); }
+  ~ScaleScope() { SetScale(old_); }
+  ScaleScope(const ScaleScope&) = delete;
+  ScaleScope& operator=(const ScaleScope&) = delete;
+
+ private:
+  float old_;
+};
+
 enum class Font {
   kBody,     // 16, regular
   kTitle,    // 18, semibold
@@ -70,6 +89,8 @@ float FontSize(Font font);
 // the glass keeps its more opaque body. Texture 0 for none. The ReX pieces set this themselves
 // when the SDK has the backdrop blur patch.
 void SetBackdrop(ImTextureID texture, bool available);
+// Whether the glass frosts this frame (a backdrop with content was set).
+bool BackdropAvailable();
 
 // --- Colour and motion ---------------------------------------------------------------------
 
