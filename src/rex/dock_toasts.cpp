@@ -191,7 +191,7 @@ void DrawNotice(ImDrawList* dl, const Item& item, ImVec2 min, float life, float 
   float y = min.y + 15.0f;
   const float x = min.x + 24.0f;
   if (!n.caption.empty()) {
-    DrawCaption(dl, ImVec2(x, y), Col(color, alpha), n.caption);
+    DrawCaption(dl, ImVec2(x, y), Col(AccentText(color), alpha), n.caption);
     y += CaptionHeight() + 3.0f;
   }
   for (const auto line : Lines(n.text)) {

@@ -6,6 +6,7 @@
 #include <cctype>
 #include <cfloat>
 #include <cmath>
+#include <cstdint>
 #include <cstdlib>
 #include <filesystem>
 #include <functional>
@@ -279,6 +280,31 @@ ImVec4 Mix(const ImVec4& a, const ImVec4& b, float t) {
 
 float Clamp01(float v) { return v < 0.0f ? 0.0f : v > 1.0f ? 1.0f : v; }
 
+namespace {
+// Relative luminance (sRGB), 0 black to 1 white.
+float Luminance(const ImVec4& c) {
+  auto lin = [](float s) {
+    return s <= 0.04045f ? s / 12.92f : std::pow((s + 0.055f) / 1.055f, 2.4f);
+  };
+  return 0.2126f * lin(c.x) + 0.7152f * lin(c.y) + 0.0722f * lin(c.z);
+}
+}  // namespace
+
+// The same rules as the launchers' DockTheme.cs (AccentText, TextOn), so both layers agree.
+ImVec4 AccentText(const ImVec4& accent) {
+  const float l = Luminance(accent);
+  if (l >= 0.18f) {
+    return accent;
+  }
+  const float t = std::min(0.55f, (0.18f - l) * 3.5f);
+  return Mix(accent, ImVec4(1, 1, 1, accent.w), t);
+}
+
+ImVec4 OnAccent(const ImVec4& accent) {
+  return Luminance(accent) > 0.30f ? ImVec4(0.043f, 0.055f, 0.075f, 1.0f)   // #0B0E13
+                                   : ImVec4(0.949f, 0.961f, 0.980f, 1.0f);  // #F2F5FA
+}
+
 float EaseOutCubic(float t) {
   t = 1.0f - Clamp01(t);
   return 1.0f - t * t * t;
@@ -354,23 +380,76 @@ std::string FitText(Font font, std::string_view text, float width) {
 }
 
 namespace {
+
+// The UTF-8 character starting at s[i]: its length in bytes and its code point. A stray or
+// broken byte counts as a character of its own (U+FFFD), so it draws as the font's fallback
+// glyph instead of swallowing the text after it.
+struct Utf8Char {
+  size_t len;
+  uint32_t cp;
+};
+Utf8Char NextChar(std::string_view s, size_t i) {
+  const unsigned char b = static_cast<unsigned char>(s[i]);
+  const size_t len = b < 0x80 ? 1 : (b >> 5) == 0x6 ? 2 : (b >> 4) == 0xE ? 3 : (b >> 3) == 0x1E ? 4 : 0;
+  if (len == 0 || i + len > s.size()) {
+    return {1, 0xFFFD};
+  }
+  uint32_t cp = len == 1 ? b : b & (0x7Fu >> len);
+  for (size_t k = 1; k < len; ++k) {
+    const unsigned char c = static_cast<unsigned char>(s[i + k]);
+    if ((c & 0xC0) != 0x80) {
+      return {1, 0xFFFD};
+    }
+    cp = (cp << 6) | (c & 0x3F);
+  }
+  return {len, cp};
+}
+
+// Upper-cases ASCII and Latin-1 letters (the range the fonts carry); sharp s becomes SS.
+// Anything else, broken bytes included, is kept as it was.
 std::string Upper(std::string_view text) {
-  std::string out(text);
-  for (char& c : out) {
-    c = char(std::toupper(static_cast<unsigned char>(c)));
+  std::string out;
+  out.reserve(text.size());
+  for (size_t i = 0; i < text.size();) {
+    const Utf8Char ch = NextChar(text, i);
+    if (ch.cp >= 'a' && ch.cp <= 'z') {
+      out += char(ch.cp - 0x20);
+    } else if (ch.cp == 0xDF) {
+      out += "SS";
+    } else if (ch.cp >= 0xE0 && ch.cp <= 0xFE && ch.cp != 0xF7) {  // a-grave to thorn, not the division sign
+      const uint32_t up = ch.cp - 0x20;
+      out += char(0xC0 | (up >> 6));
+      out += char(0x80 | (up & 0x3F));
+    } else {
+      out.append(text.substr(i, ch.len));
+    }
+    i += ch.len;
   }
   return out;
 }
+
+// Calls `fn(begin, end)` for each character of `text` (a whole UTF-8 sequence each).
+template <typename Fn>
+void ForEachChar(const std::string& text, Fn fn) {
+  for (size_t i = 0; i < text.size();) {
+    const size_t len = NextChar(text, i).len;
+    fn(text.data() + i, text.data() + i + len);
+    i += len;
+  }
+}
+
 }  // namespace
 
 float CaptionWidth(std::string_view text) {
   const std::string up = Upper(text);
   const FontSlot s = Slot(Font::kCaption);
   float width = 0.0f;
-  for (size_t i = 0; i < up.size(); ++i) {
-    width += s.font->CalcTextSizeA(s.size, FLT_MAX, 0.0f, &up[i], &up[i] + 1).x;
-  }
-  return width + kCaptionTracking * float(up.empty() ? 0 : up.size() - 1);
+  int chars = 0;
+  ForEachChar(up, [&](const char* b, const char* e) {
+    width += s.font->CalcTextSizeA(s.size, FLT_MAX, 0.0f, b, e).x;
+    ++chars;
+  });
+  return width + kCaptionTracking * float(chars ? chars - 1 : 0);
 }
 
 void DrawCaption(ImDrawList* dl, ImVec2 pos, ImU32 color, std::string_view text) {
@@ -379,11 +458,12 @@ void DrawCaption(ImDrawList* dl, ImVec2 pos, ImU32 color, std::string_view text)
   float x = std::round(pos.x);
   const float y = std::round(pos.y);
   const ImU32 shadow = ShadowFor(color, 0.3f);
-  for (size_t i = 0; i < up.size(); ++i) {
-    dl->AddText(s.font, s.size, ImVec2(x, y + 1.0f), shadow, &up[i], &up[i] + 1);
-    dl->AddText(s.font, s.size, ImVec2(x, y), color, &up[i], &up[i] + 1);
-    x += s.font->CalcTextSizeA(s.size, FLT_MAX, 0.0f, &up[i], &up[i] + 1).x + kCaptionTracking;
-  }
+  // One character at a time, for the tracking.
+  ForEachChar(up, [&](const char* b, const char* e) {
+    dl->AddText(s.font, s.size, ImVec2(x, y + 1.0f), shadow, b, e);
+    dl->AddText(s.font, s.size, ImVec2(x, y), color, b, e);
+    x += s.font->CalcTextSizeA(s.size, FLT_MAX, 0.0f, b, e).x + kCaptionTracking;
+  });
 }
 
 namespace {
@@ -783,7 +863,7 @@ void DrawBadge(ImDrawList* dl, ImVec2 c, float r, bool done, float alpha) {
   dl->AddCircleFilled(c, r + 2.0f, Col(ImVec4(0.05f, 0.06f, 0.08f, 0.9f), alpha), 24);
   if (done) {
     dl->AddCircleFilled(c, r, Col(t.accent, alpha), 24);
-    DrawCheck(dl, c, r * 1.05f, Col(ImVec4(0.04f, 0.05f, 0.07f, 1.0f), alpha), std::max(1.5f, r * 0.24f));
+    DrawCheck(dl, c, r * 1.05f, Col(OnAccent(t.accent), alpha), std::max(1.5f, r * 0.24f));
   } else {
     dl->AddCircleFilled(c, r, Col(t.raised, alpha), 24);
     DrawLock(dl, c, r * 1.1f, Col(t.text_faint, alpha));

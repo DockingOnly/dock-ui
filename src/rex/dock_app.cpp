@@ -55,7 +55,10 @@ void App::OnConfigureFonts(ImFontAtlas* atlas) {
   AddFonts(atlas);
 }
 
-void App::OnShutdown() { ShutdownToasts(); }
+void App::OnShutdown() {
+  ShutdownAchievementsPanel();
+  ShutdownToasts();
+}
 
 std::unique_ptr<rex::ui::ImGuiDialog> App::CreateAchievementsOverlay() {
   if (!options_.achievements_panel) {

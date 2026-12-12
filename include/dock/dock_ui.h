@@ -84,6 +84,12 @@ float Rise(float time, float start, float length);
 float Spring(float time);
 float Smooth(float edge0, float edge1, float x);
 
+// Colours derived from the accent (docs/STYLE.md), so a dark or pale accent still reads.
+// The accent as text on the glass: a dark accent is lifted toward white until it reads.
+ImVec4 AccentText(const ImVec4& accent);
+// Text or a mark on a solid accent fill: dark on a light accent, light on a dark one.
+ImVec4 OnAccent(const ImVec4& accent);
+
 // --- Text ----------------------------------------------------------------------------------
 
 ImVec2 MeasureText(Font font, std::string_view text);

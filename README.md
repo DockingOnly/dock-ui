@@ -70,6 +70,8 @@ also gets `ToggleAchievements()` (for a menu item), `RunOnUiThread()` and `SetDo
 
 A game that can't change its base class can call the pieces itself (`dock::SetupToasts`,
 `dock::ShowAchievement`, `dock::AchievementsPanel`, ...): `src/rex/dock_app.cpp` is the recipe.
+Such a game calls `dock::ShutdownAchievementsPanel()` from its `OnShutdown`, so a panel closing
+as the game exits doesn't outlive the SDK's drawers.
 
 ### Controller
 

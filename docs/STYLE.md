@@ -40,7 +40,11 @@ once (`dock::SetTheme`); a launcher can switch it live as the selected game chan
 
 - **Accent glass**: the accent at the glass body's 72%, for the main button.
 - **Accent text**: the accent, lifted toward white when it is too dark to read on glass.
-- **On accent**: dark text on light accents, light text on dark ones.
+  Captions and other accent-coloured text use it, never the raw accent.
+- **On accent**: dark text on light accents, light text on dark ones (the check on a badge).
+
+Both layers derive these the same way: `dock::AccentText` / `dock::OnAccent` in game,
+`DockTheme` in launchers.
 - **Accent glow**: the accent at about 19%, pooled in a tinted card's top-left corner.
 
 ## Type
@@ -71,7 +75,7 @@ Key prompts are written `{F7}` in text and drawn as glass key caps.
   line. Achievement unlocks add the icon, a gold ping and a sheen sweep.
 - **Achievements panel**: centred glass sheet. Progress ring, gamerscore, All / Unlocked /
   Locked segmented tabs, and rows with icon, badge, points and unlock date. Closes with F7, the
-  close button, a click outside, or B / Back on a controller. On a pad, LB / RB switch tabs,
+  close button, a click outside, or B / Back on a controller, fading out in 0.2 s. On a pad, LB / RB switch tabs,
   the sticks scroll (speed grows with tilt) and D-pad steps glide a row at a time; the footer
   hints follow whichever input was used last.
 - **Status card**: small capsule card (for example the FPS counter), Title value + captions.

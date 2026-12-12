@@ -97,6 +97,7 @@ public partial class AchievementsView : UserControl
         List.ItemsSource = shown;
         Scroll.ScrollToTop();
         Empty.Text = Summary is null ? EmptyText
+            : !entries.Any() ? "This game has no achievements."
             : tab_ == 1 ? "Nothing unlocked yet. Go play!" : "All unlocked. Nice!";
         Empty.Visibility = shown.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
     }

@@ -7,12 +7,14 @@
 // tabs, the sticks or the D-pad scroll, B or Back closes. While it is open the game is told a
 // system screen is up (XN_SYS_UI), as a console would, so most games stop reacting to the pad.
 // A game that still reacts can hide the pad from itself while AchievementsPanelOpen() is true.
+//
+// Closing it plays a short fade, however it closes (its key, the close button, B, a click
+// outside): the SDK deletes the dialog at once, so the panel is drawn by a sheet that outlives
+// it by that fade.
 
 #pragma once
 
-#include <cstdint>
 #include <functional>
-#include <memory>
 #include <string>
 
 #include <rex/system/achievement_store.h>
@@ -24,15 +26,20 @@ namespace system {
 class AchievementManager;
 }  // namespace system
 namespace ui {
-class AchievementIconCache;
 class ImmediateDrawer;
 }  // namespace ui
 }  // namespace rex
 
 namespace dock {
 
-// True from the moment a panel opens until it closes. Safe from any thread.
+// True from the moment a panel opens until it is closed (false again as its closing fade
+// starts). Safe from any thread.
 bool AchievementsPanelOpen();
+
+// From here on a panel that closes goes at once, without its fade, and one still fading goes
+// now. Call from ReXApp::OnShutdown, before the SDK drops its dialogs and drawers (dock::App
+// does this for you).
+void ShutdownAchievementsPanel();
 
 class AchievementsPanel final : public rex::ui::ImGuiDialog {
  public:
@@ -43,34 +50,11 @@ class AchievementsPanel final : public rex::ui::ImGuiDialog {
                     std::function<void()> close, std::string close_key);
   ~AchievementsPanel() override;
 
- protected:
-  void OnDraw(ImGuiIO& io) override;
+  // Draws the panel; it fades out on its own once this dialog is gone.
+  class Sheet;
 
  private:
-  // Reads every connected controller; returns the scroll for this frame, in pixels.
-  float PollController(float dt);
-
-  rex::Runtime* runtime_;
-  rex::system::AchievementManager* achievements_;
-  rex::ui::ImmediateDrawer* immediate_;
-  std::unique_ptr<rex::ui::AchievementIconCache> icons_;
-  std::function<void()> close_;
-  std::string close_key_;
-  float opened_ = -1.0f;  // seconds, for the opening animation
-  int tab_ = 0;           // 0 all, 1 unlocked, 2 locked
-  int list_tab_ = 0;      // the tab the list was last scrolled for
-  float tab_x_ = -1.0f;   // the selection underline, eased between tabs
-  float tab_w_ = 0.0f;
-  // Controller: buttons seen last frame (all held at open, so a held B can't close it at
-  // once), when a held D-pad direction repeats, and whether the pad was used last (the footer
-  // then shows pad buttons instead of the key).
-  uint16_t pad_last_ = 0xFFFF;
-  float pad_repeat_at_ = 0.0f;
-  float scroll_pending_ = 0.0f;  // D-pad steps still to glide through
-  float last_frame_ = -1.0f;
-  bool pad_hints_ = false;
-  bool close_requested_ = false;
-  bool closing_ = false;
+  Sheet* sheet_ = nullptr;
 };
 
 }  // namespace dock

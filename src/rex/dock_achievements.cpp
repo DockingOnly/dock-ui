@@ -5,7 +5,9 @@
 #include <algorithm>
 #include <atomic>
 #include <cmath>
+#include <cstdint>
 #include <ctime>
+#include <memory>
 #include <string>
 
 #include <fmt/format.h>
@@ -39,6 +41,9 @@ constexpr float kStickSpeed = 1400.0f;
 constexpr float kRepeatDelay = 0.35f;
 constexpr float kRepeatEvery = 0.08f;
 constexpr float kGlide = 14.0f;
+
+// How long the panel takes to leave: ease-in, quicker than it arrived (STYLE.md, Motion).
+constexpr float kExit = 0.2f;
 
 using namespace rex::input;
 constexpr uint16_t kCloseButtons = X_INPUT_GAMEPAD_B | X_INPUT_GAMEPAD_BACK;
@@ -87,17 +92,77 @@ void DrawPoints(ImDrawList* dl, float right, float y, uint32_t points, ImU32 col
 
 }  // namespace
 
+// The panel itself. The SDK deletes the AchievementsPanel dialog the moment it closes, so the
+// drawing lives here, in a dialog of its own: when the panel goes, the sheet plays its fade
+// and then deletes itself (ImGuiDialog::Close).
+class AchievementsPanel::Sheet final : public rex::ui::ImGuiDialog {
+ public:
+  Sheet(rex::ui::ImGuiDrawer* drawer, rex::ui::ImmediateDrawer* immediate, rex::Runtime* runtime,
+        rex::system::AchievementManager* achievements, std::function<void()> close,
+        std::string close_key);
+  ~Sheet() override;
+
+  // The panel has closed: fade out, then go.
+  void BeginClose() { closing_ = true; }
+  bool closing() const { return closing_; }
+  // Go at the next draw without drawing again (a new panel opened while this one faded).
+  void Dismiss() {
+    dismissed_ = true;
+    Close();
+  }
+
+ protected:
+  void OnDraw(ImGuiIO& io) override;
+
+ private:
+  // Reads every connected controller; returns the scroll for this frame, in pixels.
+  float PollController(float dt);
+
+  rex::Runtime* runtime_;
+  rex::system::AchievementManager* achievements_;
+  rex::ui::ImmediateDrawer* immediate_;
+  std::unique_ptr<rex::ui::AchievementIconCache> icons_;
+  std::function<void()> close_;
+  std::string close_key_;
+  float opened_ = -1.0f;  // seconds, for the opening animation
+  int tab_ = 0;           // 0 all, 1 unlocked, 2 locked
+  int list_tab_ = 0;      // the tab the list was last scrolled for
+  float tab_x_ = -1.0f;   // the selection underline, eased between tabs
+  float tab_w_ = 0.0f;
+  // Controller: buttons seen last frame (all held at open, so a held B can't close it at
+  // once), when a held D-pad direction repeats, and whether the pad was used last (the footer
+  // then shows pad buttons instead of the key).
+  uint16_t pad_last_ = 0xFFFF;
+  float pad_repeat_at_ = 0.0f;
+  float scroll_pending_ = 0.0f;  // D-pad steps still to glide through
+  float last_frame_ = -1.0f;
+  bool pad_hints_ = false;
+  bool close_requested_ = false;
+  bool close_sent_ = false;
+  // Closing: set when the panel goes; the fade's start is taken at the next draw.
+  bool closing_ = false;
+  float closed_at_ = -1.0f;
+  bool dismissed_ = false;
+};
+
+namespace {
+// The newest sheet (UI thread), so a panel opened again mid-fade can replace it, and shutdown
+// can drop it.
+AchievementsPanel::Sheet* g_sheet = nullptr;
+bool g_shutting_down = false;
+}  // namespace
+
 AchievementsPanel::AchievementsPanel(rex::ui::ImGuiDrawer* drawer,
                                      rex::ui::ImmediateDrawer* immediate, rex::Runtime* runtime,
                                      rex::system::AchievementManager* achievements,
                                      std::function<void()> close, std::string close_key)
-    : ImGuiDialog(drawer),
-      achievements_(achievements),
-      immediate_(immediate),
-      icons_(std::make_unique<rex::ui::AchievementIconCache>(immediate, runtime)),
-      close_(std::move(close)),
-      close_key_(std::move(close_key)) {
-  runtime_ = runtime;
+    : ImGuiDialog(drawer) {
+  // Opened again before the last one finished fading: the new one takes its place.
+  if (g_sheet && g_sheet->closing()) {
+    g_sheet->Dismiss();
+  }
+  sheet_ = new Sheet(drawer, immediate, runtime, achievements, std::move(close),
+                     std::move(close_key));
   g_open = true;
   BroadcastSystemUi(true);
 }
@@ -105,11 +170,43 @@ AchievementsPanel::AchievementsPanel(rex::ui::ImGuiDrawer* drawer,
 AchievementsPanel::~AchievementsPanel() {
   g_open = false;
   BroadcastSystemUi(false);
+  if (g_shutting_down) {
+    delete sheet_;
+  } else {
+    sheet_->BeginClose();
+  }
+}
+
+AchievementsPanel::Sheet::Sheet(rex::ui::ImGuiDrawer* drawer, rex::ui::ImmediateDrawer* immediate,
+                                rex::Runtime* runtime,
+                                rex::system::AchievementManager* achievements,
+                                std::function<void()> close, std::string close_key)
+    : ImGuiDialog(drawer),
+      runtime_(runtime),
+      achievements_(achievements),
+      immediate_(immediate),
+      icons_(std::make_unique<rex::ui::AchievementIconCache>(immediate, runtime)),
+      close_(std::move(close)),
+      close_key_(std::move(close_key)) {
+  g_sheet = this;
+}
+
+AchievementsPanel::Sheet::~Sheet() {
+  if (g_sheet == this) {
+    g_sheet = nullptr;
+  }
 }
 
 bool AchievementsPanelOpen() { return g_open.load(); }
 
-float AchievementsPanel::PollController(float dt) {
+void ShutdownAchievementsPanel() {
+  g_shutting_down = true;
+  if (g_sheet && g_sheet->closing()) {
+    delete g_sheet;  // clears g_sheet
+  }
+}
+
+float AchievementsPanel::Sheet::PollController(float dt) {
   auto* input = runtime_ ? static_cast<InputSystem*>(runtime_->input_system()) : nullptr;
   if (!input) {
     return 0.0f;
@@ -166,16 +263,31 @@ float AchievementsPanel::PollController(float dt) {
   return scroll;
 }
 
-void AchievementsPanel::OnDraw(ImGuiIO& io) {
+void AchievementsPanel::Sheet::OnDraw(ImGuiIO& io) {
+  if (dismissed_) {
+    return;
+  }
   UseBackdrop(immediate_);
   const Theme& t = GetTheme();
   const float now = float(ImGui::GetTime());
   if (opened_ < 0.0f) {
     opened_ = now;
   }
+  // Leaving: everything fades with ease-in and the sheet shrinks a touch, content first.
+  float out = 0.0f;
+  if (closing_) {
+    if (closed_at_ < 0.0f) {
+      closed_at_ = now;
+    }
+    out = EaseInCubic((now - closed_at_) / kExit);
+    if (out >= 1.0f) {
+      Close();  // deleted once this draw returns
+      return;
+    }
+  }
   const float age = now - opened_;
-  const float in = Rise(age, 0.05f, 0.3f);  // content, just behind the glass
-  const float glass_in = Rise(age, 0.0f, 0.2f);
+  const float in = Rise(age, 0.05f, 0.3f) * (1.0f - Clamp01(out * 1.6f));  // content
+  const float glass_in = Rise(age, 0.0f, 0.2f) * (1.0f - out);
   const float spring = Spring(age);
   const float dt = last_frame_ < 0.0f ? 0.0f : std::min(now - last_frame_, 0.1f);
   last_frame_ = now;
@@ -183,7 +295,8 @@ void AchievementsPanel::OnDraw(ImGuiIO& io) {
   if (io.MouseDelta.x != 0.0f || io.MouseDelta.y != 0.0f) {
     pad_hints_ = false;
   }
-  const float stick_scroll = PollController(dt);
+  // A closing sheet takes no input: the game has it back.
+  const float stick_scroll = closing_ ? 0.0f : PollController(dt);
 
   // Dim the game behind the panel.
   ImGui::GetBackgroundDrawList()->AddRectFilled(ImVec2(0, 0), io.DisplaySize,
@@ -215,7 +328,7 @@ void AchievementsPanel::OnDraw(ImGuiIO& io) {
     // The sheet springs open from a little smaller. A big sheet needs more frost than a toast
     // to keep a busy game behind it quiet.
     {
-      const float sc = 0.94f + 0.06f * spring;
+      const float sc = (0.94f + 0.06f * spring) * (1.0f - 0.04f * out);
       const ImVec2 c((min.x + max.x) * 0.5f, (min.y + max.y) * 0.5f);
       const ImVec2 hs(w * 0.5f * sc, h * 0.5f * sc);
       const ImVec2 a(c.x - hs.x, c.y - hs.y), b(c.x + hs.x, c.y + hs.y);
@@ -246,7 +359,7 @@ void AchievementsPanel::OnDraw(ImGuiIO& io) {
     // --- Header: game, title, summary; the ring on the right ---------------------------
     float y = min.y + 26.0f;
     if (!t.product.empty()) {
-      DrawCaption(dl, ImVec2(min.x + kPad, y), Col(t.accent, in), t.product);
+      DrawCaption(dl, ImVec2(min.x + kPad, y), Col(AccentText(t.accent), in), t.product);
     }
     y += FontSize(Font::kCaption) * 1.3f + 1.0f;
     DrawLabel(dl, Font::kDisplay, ImVec2(min.x + kPad - 1.0f, y), Col(t.text, in), "Achievements");
@@ -283,7 +396,7 @@ void AchievementsPanel::OnDraw(ImGuiIO& io) {
       DrawChip(dl, ImVec2(c.x - 14.0f, c.y - 14.0f), ImVec2(c.x + 14.0f, c.y + 14.0f), in,
                hovered ? 2.2f : 1.0f);
       DrawCross(dl, c, 8.0f, Col(hovered ? t.text : t.text_dim, in), 1.6f);
-      if (clicked) {
+      if (clicked && !closing_) {
         close_requested_ = true;
       }
     }
@@ -332,7 +445,7 @@ void AchievementsPanel::OnDraw(ImGuiIO& io) {
         const std::string n = fmt::format("{}", counts[i]);
         ImGui::SetCursorScreenPos(ImVec2(x, tabs_y));
         ImGui::PushID(i);
-        if (ImGui::InvisibleButton("##tab", ImVec2(widths[i], kTabs))) {
+        if (ImGui::InvisibleButton("##tab", ImVec2(widths[i], kTabs)) && !closing_) {
           tab_ = i;
         }
         const bool hovered = ImGui::IsItemHovered();
@@ -433,7 +546,9 @@ void AchievementsPanel::OnDraw(ImGuiIO& io) {
                  FitText(Font::kBody, desc.empty() ? std::string("Secret") : desc, text_w));
       }
       if (!shown) {
-        const char* empty = tab_ == 1 ? "Nothing unlocked yet. Go play!" : "All unlocked. Nice!";
+        const char* empty = count == 0  ? "This game has no achievements."
+                            : tab_ == 1 ? "Nothing unlocked yet. Go play!"
+                                        : "All unlocked. Nice!";
         const ImVec2 s = MeasureText(Font::kBody, empty);
         const ImVec2 wp = ImGui::GetWindowPos();
         DrawLabel(ldl, Font::kBody, ImVec2(wp.x + (ImGui::GetWindowWidth() - s.x) * 0.5f, wp.y + 40.0f),
@@ -463,7 +578,7 @@ void AchievementsPanel::OnDraw(ImGuiIO& io) {
     if (ImGui::IsMouseClicked(ImGuiMouseButton_Left) &&
         !ImGui::IsWindowHovered(ImGuiHoveredFlags_RootAndChildWindows |
                                 ImGuiHoveredFlags_AllowWhenBlockedByActiveItem) &&
-        age > 0.2f) {
+        age > 0.2f && !closing_) {
       close_requested_ = true;
     }
   }
@@ -472,8 +587,8 @@ void AchievementsPanel::OnDraw(ImGuiIO& io) {
   ImGui::PopStyleVar(5);
 
   // Once: the owner removes the panel on the UI thread's next turn.
-  if (close_requested_ && !closing_ && close_) {
-    closing_ = true;
+  if (close_requested_ && !close_sent_ && !closing_ && close_) {
+    close_sent_ = true;
     close_();
   }
 }
