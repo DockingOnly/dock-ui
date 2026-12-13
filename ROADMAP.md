@@ -42,11 +42,11 @@
 
 ## Back-ports
 
-| Game | Engine | In-game | Launcher | Notes |
-|---|---|---|---|---|
-| 3on3NHL-recomp | ReX | Done (submodule) | Not yet | Origin; on the submodule since its `feature/secret-characters` branch |
-| nbajam-recomp (OFE Plus) | ReX | Done (Dec 10 2026) | Done (Dec 10 2026) | First game on `dock::App`; unlock toasts stay out while RecompLauncher shows its popup. The game writes `584111EC.list.json` and icons for the launcher's page |
-| blur-recomp | ReX | Not yet | none | |
-| nflblitz-recomp | ReX | Not yet | none | |
-| nhl legacy recomp | ReX (SDK 0.13) | Core only | none | Its F1 settings menu runs on `dock::SettingsSheet` (which it gave Dock UI); the ReX layer needs porting to SDK 0.13 for toasts and achievements |
-| mgtt / switch / lbp / automodellista | not ReX | Core only | none | Need their own toast host; the core layer works anywhere ImGui does |
+| Game | Engine | In-game | Launcher | Performance overlay | Notes |
+|---|---|---|---|---|---|
+| 3on3NHL-recomp | ReX | Done (submodule) | Not yet | Waiting for `feature/secret-characters` on GitHub (its `main` predates Dock UI); then `dock/dock_performance.h`, the swap `sub_822D4C00`, and its own F9 counter retired | Origin; on the submodule since its `feature/secret-characters` branch  |
+| nbajam-recomp (OFE Plus) | ReX | Done (Dec 10 2026) | Done (Dec 10 2026) | Branch `claude/youthful-curie-36utn6` (Dec 13 2026), on the settings menu branch: F9, Settings > Display row, latency | First game on `dock::App`; unlock toasts stay out while RecompLauncher shows its popup. The game writes `584111EC.list.json` and icons for the launcher's page  |
+| blur-recomp | ReX | Not yet | none | — |  |
+| nflblitz-recomp | ReX | Not yet | none | — |  |
+| nhl legacy recomp | ReX (SDK 0.13) | Core only | none | Branch `claude/youthful-curie-36utn6` (Dec 13 2026): F9 via an SDK 0.13 overlay, menu row; no latency (no pad-read call in SDK 0.13) | Its F1 settings menu runs on `dock::SettingsSheet` (which it gave Dock UI); the ReX layer needs porting to SDK 0.13 for toasts and achievements  |
+| mgtt / switch / lbp / automodellista | not ReX | Core only | none | — | Need their own toast host; the core layer works anywhere ImGui does  |
