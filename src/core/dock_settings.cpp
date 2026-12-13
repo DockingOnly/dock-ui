@@ -14,7 +14,6 @@
 #include <vector>
 
 #include <imgui.h>
-#include <imgui_internal.h>
 
 #include <dock/dock_ui.h>
 
@@ -51,14 +50,23 @@ constexpr const char* kLeftRight = "\xE2\x86\x90\xE2\x86\x92";
 
 // A key went down this frame, or is repeating. Read from the raw key state: ImGui's navigation
 // owns the arrows and the D-pad, so IsKeyPressed doesn't report them to a window without nav.
+// Public API only (io.KeysData): a host's ImGui may not export its internals.
 bool Pressed(ImGuiKey key) {
-  const ImGuiKeyData* data = ImGui::GetKeyData(key);
-  if (!data || !data->Down) {
+  if (key < ImGuiKey_NamedKey_BEGIN || key >= ImGuiKey_NamedKey_END) {
     return false;
   }
   const ImGuiIO& io = ImGui::GetIO();
-  return ImGui::CalcTypematicRepeatAmount(data->DownDurationPrev, data->DownDuration,
-                                          io.KeyRepeatDelay, io.KeyRepeatRate) > 0;
+  const ImGuiKeyData& data = io.KeysData[key - ImGuiKey_NamedKey_BEGIN];
+  if (!data.Down) {
+    return false;
+  }
+  const float t = data.DownDuration, prev = t - io.DeltaTime;
+  if (t == 0.0f) return true;  // went down this frame
+  if (t <= io.KeyRepeatDelay || io.KeyRepeatRate <= 0.0f) return false;
+  // One repeat each time the held time crosses delay + n * rate.
+  const int now = int((t - io.KeyRepeatDelay) / io.KeyRepeatRate);
+  const int before = int((prev - io.KeyRepeatDelay) / io.KeyRepeatRate);
+  return prev < io.KeyRepeatDelay || now > before;
 }
 
 // Keys that mean one thing; ImGuiKey_None ends the list early.
