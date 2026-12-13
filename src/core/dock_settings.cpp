@@ -5,10 +5,13 @@
 
 #include <dock/dock_settings.h>
 
+#include <dock/dock_pad.h>
+
 #include <algorithm>
 #include <cfloat>
 #include <cmath>
 #include <deque>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -497,9 +500,15 @@ struct SettingsSheet::State {
   static bool IsArrows(std::string_view key) { return key == kUpDown || key == kLeftRight; }
 
   // A key cap ("A", "ESC", the arrow pairs) on a glass chip; returns its width.
+  // "pad:B" is a controller button, drawn as the connected controller shows it (dock_pad.h).
+  static std::optional<PadButton> PadKey(std::string_view key) {
+    if (key.substr(0, 4) != "pad:") return std::nullopt;
+    return ParsePadButton(key.substr(4));
+  }
   float Cap(ImDrawList* dl, ImVec2 p, std::string_view key) const {
-    const float cap_w = CapWidth(key);
     const float cap_h = FontSize(Font::kCaption) + U(10.0f);
+    if (const auto pad = PadKey(key)) return DrawPadCap(dl, p, cap_h, *pad, in);
+    const float cap_w = CapWidth(key);
     DrawChip(dl, p, ImVec2(p.x + cap_w, p.y + cap_h), in, 1.4f, U(7.0f));
     const ImVec4& text = GetTheme().text;
     if (IsArrows(key)) {
@@ -521,6 +530,7 @@ struct SettingsSheet::State {
   }
   float CapWidth(std::string_view key) const {
     if (IsArrows(key)) return U(30.0f);
+    if (const auto pad = PadKey(key)) return PadCapWidth(*pad, FontSize(Font::kCaption) + U(10.0f));
     return std::max(CaptionWidth(key) + U(12.0f), U(22.0f));
   }
 
@@ -841,8 +851,8 @@ struct SettingsSheet::State {
       const char* text;
       bool keep;
     };
-    const Choice choices[] = {{pad_hints ? "B" : "Esc", "Put back", false},
-                              {pad_hints ? "A" : "Enter", "Keep", true}};
+    const Choice choices[] = {{pad_hints ? "pad:B" : "Esc", "Put back", false},
+                              {pad_hints ? "pad:A" : "Enter", "Keep", true}};
     float right = max.x - U(kPad);
     for (const Choice& c : choices) {
       const float w = CapWidth(c.cap) + U(6.0f) + MeasureText(Font::kBody, c.text).x + U(28.0f);
@@ -924,8 +934,9 @@ struct SettingsSheet::State {
       return;
     }
     if (confirming) {
-      const char* ask = pad_hints ? "Press Y again to put every setting back to its default"
-                                  : "Press again to put every setting back to its default";
+      const std::string ask =
+          pad_hints ? "Press " + PadButtonName(PadButton::kY) + " again to put every setting back to its default"
+                    : std::string("Press again to put every setting back to its default");
       Text(dl, Font::kBody, ImVec2(x, cy - lh * 0.5f), t.reward, FitText(Font::kBody, ask, room));
       return;
     }
@@ -934,9 +945,9 @@ struct SettingsSheet::State {
     std::vector<Hint> hints;
     if (pad_hints) {
       hints = {{{kUpDown}, "Choose"}, {{kLeftRight}, "Change"}};
-      if (HasTabs()) hints.push_back({{"LB", "RB"}, "Section"});
-      hints.push_back({{"B"}, "Close"});
-      if (o.restore_defaults) hints.push_back({{"Y"}, "Defaults"});
+      if (HasTabs()) hints.push_back({{"pad:LB", "pad:RB"}, "Section"});
+      hints.push_back({{"pad:B"}, "Close"});
+      if (o.restore_defaults) hints.push_back({{"pad:Y"}, "Defaults"});
     } else {
       hints = {{{kUpDown}, "Choose"}, {{kLeftRight}, "Change"}};
       if (HasTabs()) hints.push_back({{"Tab"}, "Section"});

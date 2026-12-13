@@ -2,6 +2,8 @@
 
 #include <dock/dock_ui.h>
 
+#include <dock/dock_pad.h>
+
 #include <algorithm>
 #include <cctype>
 #include <cfloat>
@@ -11,6 +13,7 @@
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <optional>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -522,7 +525,16 @@ void SplitRich(std::string_view line, TextFn text, CapFn cap) {
   }
 }
 
+float CapHeight() { return FontSize(Font::kCaption) + 9.0f * g_scale; }
+
+// {pad:A}: a controller button, drawn as the connected controller shows it (dock_pad.h).
+std::optional<PadButton> PadCap(std::string_view label) {
+  if (label.size() < 5 || label.substr(0, 4) != "pad:") return std::nullopt;
+  return ParsePadButton(label.substr(4));
+}
+
 float CapWidth(std::string_view label) {
+  if (const auto pad = PadCap(label)) return PadCapWidth(*pad, CapHeight());
   return MeasureText(Font::kCaption, label).x + kCapPadX * 2 * g_scale;
 }
 
@@ -549,9 +561,14 @@ void DrawRichLine(ImDrawList* dl, Font font, ImVec2 pos, float alpha, std::strin
       },
       [&](std::string_view key) {
         const float w = CapWidth(key);
-        const float h = FontSize(Font::kCaption) + 9.0f * g_scale;
+        const float h = CapHeight();
         const ImVec2 a(x, pos.y + (line_h - h) * 0.5f - g_scale);
         const ImVec2 b(x + w, a.y + h);
+        if (const auto pad = PadCap(key)) {
+          DrawPadCap(dl, a, h, *pad, alpha);
+          x += w + kCapGap * g_scale;
+          return;
+        }
         // A key cap: a small glass chip.
         DrawChip(dl, a, b, alpha, 1.4f, 7.0f * g_scale);
         const ImVec2 size = MeasureText(Font::kCaption, key);

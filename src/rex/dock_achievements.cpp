@@ -562,7 +562,7 @@ void AchievementsPanel::Sheet::OnDraw(ImGuiIO& io) {
     dl->AddLine(ImVec2(min.x + kPad, fy), ImVec2(max.x - kPad, fy), Col(t.hairline, in));
     const float line_h = FontSize(Font::kBody) * 1.3f;
     const std::string hint =
-        pad_hints_ ? std::string("{B} Close     {LB} {RB} Tabs")
+        pad_hints_ ? std::string("{pad:B} Close     {pad:LB} {pad:RB} Tabs")
         : close_key_.empty() ? std::string("Close")
                              : "{" + close_key_ + "} Close";
     DrawRichLine(dl, Font::kBody, ImVec2(min.x + kPad, fy + (kFooter - line_h) * 0.5f), in * 0.8f,

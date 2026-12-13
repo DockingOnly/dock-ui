@@ -12,7 +12,7 @@ ones get it back-ported (see [ROADMAP.md](ROADMAP.md)).
 
 | Layer | Path | Needs | Gives you |
 |---|---|---|---|
-| Core | `include/dock/dock_ui.h`, `dock_settings.h`, `dock_perf.h`, `dock_debug_window.h`, `src/core` | ImGui | Theme, fonts, glass card/chip, ring, badges, key caps, easing and spring; the in-game PC settings sheet; the performance overlay (frame counter and window) and the frame timing behind it |
+| Core | `include/dock/dock_ui.h`, `dock_settings.h`, `dock_pad.h`, `dock_perf.h`, `dock_debug_window.h`, `src/core` | ImGui | Theme, fonts, glass card/chip, ring, badges, key caps, controller button prompts that match the pad, easing and spring; the in-game PC settings sheet; the performance overlay (frame counter and window) and the frame timing behind it |
 | ReX | `include/dock/dock_app.h`, `dock_toasts.h`, `dock_achievements.h`, `dock_performance.h`, `src/rex` | ReXGlue SDK | One-step setup (`dock::App`), stacked toasts, achievement unlock toasts, the achievements panel with controller support, the performance overlay on F9 |
 | ReX 0.13 | `include/dock/rex13/dock_performance.h`, `src/rex13` | ReXGlue SDK 0.13 | The performance overlay on F9, as an SDK 0.13 overlay |
 | WPF | `wpf/Dock.Wpf` (library) | .NET 8 WPF | Launcher glass cards, buttons and type matching the in-game glass, live accent switch, real backdrop blur, the achievements page and toasts |
@@ -85,6 +85,23 @@ games ignore the pad meanwhile. A game that still reacts can hide the pad from i
 `dock::AchievementsPanelOpen()` is true (nbajam-recomp's `nbajam_achievements.cpp` does this).
 `dock::App` also keeps controllers readable while the mouse rests on the panel; a game wiring
 the pieces itself should do the same (see `App::OnPostSetup`).
+
+**Button prompts** match the controller: Xbox letters, the PlayStation shapes (✕ ○ □ △, L1, R2,
+Options), or Nintendo's letters (by place, so the bottom button reads B), drawn as glass caps.
+Every Dock UI hint uses them: the settings sheet, the achievements panel, toasts. In text, write
+`{pad:A}`, `{pad:LB}`, `{pad:Start}`... (named by place on an Xbox pad, as XInput reads them):
+
+```cpp
+dock::ShowNotice({.caption = "Settings", .text = "{F1}  or {pad:Back} + {pad:Start}"});
+"Press " + dock::PadButtonName(dock::PadButton::kY) + " again"   // "Press Triangle again"
+```
+
+By default (`PadStyle::kAuto`) the style follows the connected controllers, checked at most every
+2 s: Sony's give PlayStation, Nintendo's give Nintendo, anything else Xbox. `RECOMPLAUNCHER_PAD`
+counts when neither is seen (Steam Input can hide one). A game with its own prompt setting passes
+it on with `dock::SetPadStyle` (`dock::ParsePadStyle("playstation")`); one that knows the
+controller used last reports its USB ids with `dock::ReportPad(vendor, product)`
+(`<dock/dock_pad.h>`).
 
 ### Fonts
 

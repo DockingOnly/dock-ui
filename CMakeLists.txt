@@ -11,7 +11,7 @@
 #   dock_ui_copy_fonts(mygame)                          # Inter in dock-fonts, for non-Windows
 #
 # Game code includes <dock/dock_ui.h>, <dock/dock_settings.h>, <dock/dock_toasts.h>,
-# <dock/dock_achievements.h>, <dock/dock_perf.h>, <dock/dock_debug_window.h>, <dock/dock_performance.h>,
+# <dock/dock_achievements.h>, <dock/dock_perf.h>, <dock/dock_pad.h>, <dock/dock_debug_window.h>, <dock/dock_performance.h>,
 # <dock/rex13/dock_performance.h>.
 
 cmake_minimum_required(VERSION 3.25)
@@ -25,6 +25,7 @@ target_sources(dock_ui INTERFACE
     ${CMAKE_CURRENT_SOURCE_DIR}/src/core/dock_settings.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/core/dock_perf.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/core/dock_debug_window.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/core/dock_pad.cpp
 )
 target_include_directories(dock_ui INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_compile_features(dock_ui INTERFACE cxx_std_20)

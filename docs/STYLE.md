@@ -68,6 +68,11 @@ both; failing all of them, an installed open family, then ImGui's default font.
 | Display | 28 | Bold |
 
 Key prompts are written `{F7}` in text and drawn as glass key caps.
+Controller prompts are written `{pad:A}` and drawn as the connected controller shows them, in
+the text colour only (no Xbox or PlayStation button colours): face buttons on round chips, with
+the PlayStation shapes drawn as strokes; shoulders, triggers, sticks and menu buttons on capsules
+(LB, L1, ZL; View, Options; Nintendo's − and + drawn on round chips). Never write a button's
+letter as plain text in a hint; in a sentence use `PadButtonName` ("Press Triangle again").
 
 ## Motion
 
