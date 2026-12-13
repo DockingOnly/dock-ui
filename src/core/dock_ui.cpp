@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <filesystem>
+#include <fstream>
 #include <functional>
 #include <string>
 #include <unordered_map>
@@ -226,7 +227,31 @@ bool FindFaces(std::filesystem::path out[4]) {
 }  // namespace
 
 const Theme& GetTheme() { return g_theme; }
-void SetTheme(Theme theme) { g_theme = std::move(theme); }
+
+bool LauncherAccent(ImVec4* out) {
+  std::ifstream file(ExeDir() / "dock-theme.ini");
+  std::string line;
+  while (file && std::getline(file, line)) {
+    if (line.rfind("accent=#", 0) != 0 || line.size() < 14) continue;
+    char* end = nullptr;
+    const unsigned long rgb = std::strtoul(line.substr(8, 6).c_str(), &end, 16);
+    if (!end || *end) continue;
+    if (out) {
+      *out = ImVec4(float((rgb >> 16) & 0xFF) / 255.0f, float((rgb >> 8) & 0xFF) / 255.0f,
+                    float(rgb & 0xFF) / 255.0f, 1.0f);
+    }
+    return true;
+  }
+  return false;
+}
+
+void SetTheme(Theme theme) {
+  g_theme = std::move(theme);
+  ImVec4 accent;
+  if (g_theme.follow_launcher && LauncherAccent(&accent)) {
+    g_theme.accent = accent;
+  }
+}
 
 void SetScale(float scale) { g_scale = scale > 0.0f ? scale : 1.0f; }
 float GetScale() { return g_scale; }
@@ -562,15 +587,6 @@ void RoundedRectPoints(ImVec2 min, ImVec2 max, float r, std::vector<ImVec2>& out
   }
 }
 
-void CirclePoints(ImVec2 center, float radius, std::vector<ImVec2>& out) {
-  out.clear();
-  constexpr int kSteps = 48;
-  for (int s = 0; s < kSteps; ++s) {
-    const float a = kPi * 2.0f * float(s) / float(kSteps);
-    out.emplace_back(center.x + std::cos(a) * radius, center.y + std::sin(a) * radius);
-  }
-}
-
 // Cuts `shape` down to the part inside the convex `clip` (Sutherland-Hodgman).
 void ClipConvex(std::vector<ImVec2>& shape, const std::vector<ImVec2>& clip) {
   if (clip.size() < 3) {
@@ -612,16 +628,13 @@ void ClipConvex(std::vector<ImVec2>& shape, const std::vector<ImVec2>& clip) {
   }
 }
 
-// A circle filled with `color`, cut to the rounded rectangle.
-void FillCircleInRounded(ImDrawList* dl, ImVec2 center, float radius, ImVec2 min, ImVec2 max,
-                         float rounding, ImU32 color) {
-  static thread_local std::vector<ImVec2> shape, clip;
-  CirclePoints(center, radius, shape);
-  RoundedRectPoints(min, max, rounding, clip);
-  ClipConvex(shape, clip);
-  if (shape.size() >= 3) {
-    dl->AddConvexPolyFilled(shape.data(), int(shape.size()), color);
-  }
+// Signed distance from `p` to a rounded rectangle's edge: negative inside.
+float RoundedSdf(ImVec2 p, ImVec2 min, ImVec2 max, float r) {
+  const float hx = (max.x - min.x) * 0.5f, hy = (max.y - min.y) * 0.5f;
+  const float qx = std::abs(p.x - (min.x + hx)) - (hx - r);
+  const float qy = std::abs(p.y - (min.y + hy)) - (hy - r);
+  const float ox = std::max(qx, 0.0f), oy = std::max(qy, 0.0f);
+  return std::sqrt(ox * ox + oy * oy) + std::min(std::max(qx, qy), 0.0f) - r;
 }
 
 // A quad cut to the rounded rectangle, its colour varying left to right from `left` at x0 to
@@ -659,41 +672,213 @@ float ShapeRounding(ImVec2 min, ImVec2 max, float rounding) {
   return std::min(rounding, (max.y - min.y) * 0.5f);
 }
 
-// A rounded rect filled with a vertical gradient: the shape is drawn in horizontal strips, each
-// clipped to its band, so the corners stay round (ImGui's gradient fill has square corners).
-void FillRoundedGradient(ImDrawList* dl, ImVec2 min, ImVec2 max, float rounding, int strips,
-                         const std::function<ImU32(float)>& color_at) {
-  const float h = max.y - min.y;
-  for (int i = 0; i < strips; ++i) {
-    const float y0 = min.y + h * float(i) / float(strips);
-    const float y1 = min.y + h * float(i + 1) / float(strips);
-    dl->PushClipRect(ImVec2(min.x - 1, y0), ImVec2(max.x + 1, y1), true);
-    dl->AddRectFilled(min, max, color_at((float(i) + 0.5f) / float(strips)), rounding);
-    dl->PopClipRect();
+// --- Smooth fills. Every soft gradient here is drawn with a colour per vertex, which the GPU
+// blends smoothly. (Stacked flat layers, strips or rings show as bands: STYLE.md, Surfaces.)
+
+// A rounded rectangle's outline, clockwise on screen, with each point's outward normal. Straight
+// edges get a point at least every `step` pixels, so a colour that varies along them follows.
+struct Outline {
+  std::vector<ImVec2> p, n;
+};
+
+void BuildOutline(ImVec2 min, ImVec2 max, float r, float step, Outline& o) {
+  o.p.clear();
+  o.n.clear();
+  r = std::clamp(r, 0.0f, std::min(max.x - min.x, max.y - min.y) * 0.5f);
+  const int arc = r > 0.0f ? std::clamp(int(r * 0.5f), 4, 24) : 0;
+  const struct {
+    float x, y, a0;
+  } corners[4] = {{min.x + r, min.y + r, kPi},
+                  {max.x - r, min.y + r, kPi * 1.5f},
+                  {max.x - r, max.y - r, 0.0f},
+                  {min.x + r, max.y - r, kPi * 0.5f}};
+  for (int k = 0; k < 4; ++k) {
+    const auto& c = corners[k];
+    for (int s = 0; s <= arc; ++s) {
+      const float a = c.a0 + kPi * 0.5f * (arc ? float(s) / float(arc) : 0.5f);
+      o.p.emplace_back(c.x + std::cos(a) * r, c.y + std::sin(a) * r);
+      o.n.emplace_back(std::cos(a), std::sin(a));
+    }
+    // The straight edge on to the next corner.
+    const auto& d = corners[(k + 1) % 4];
+    const ImVec2 from = o.p.back();
+    const ImVec2 to(d.x + std::cos(d.a0) * r, d.y + std::sin(d.a0) * r);
+    const ImVec2 normal(std::cos(c.a0 + kPi * 0.5f), std::sin(c.a0 + kPi * 0.5f));
+    const float len = std::hypot(to.x - from.x, to.y - from.y);
+    const int pieces = std::max(1, int(len / std::max(step, 1.0f)));
+    for (int i = 1; i < pieces; ++i) {
+      const float t = float(i) / float(pieces);
+      o.p.emplace_back(from.x + (to.x - from.x) * t, from.y + (to.y - from.y) * t);
+      o.n.push_back(normal);
+    }
   }
 }
 
-// An outline whose colour varies over the shape (`color_at(x, y)`, both 0-1 from the top left):
-// drawn once per cell of a small grid, each clipped to its cell.
-void StrokeRoundedField(ImDrawList* dl, ImVec2 min, ImVec2 max, float rounding, float thickness,
-                        int cols, int rows, const std::function<ImU32(float, float)>& color_at) {
-  const float w = max.x - min.x;
+// Writes a closed strip of quads between two rings of `n` vertices starting at `inner` and
+// `outer` (vertex indexes from `base`).
+void WriteRingStrip(ImDrawList* dl, unsigned int inner, unsigned int outer, int n) {
+  for (int i = 0; i < n; ++i) {
+    const unsigned int j = unsigned((i + 1) % n);
+    dl->PrimWriteIdx(ImDrawIdx(inner + i));
+    dl->PrimWriteIdx(ImDrawIdx(outer + i));
+    dl->PrimWriteIdx(ImDrawIdx(outer + j));
+    dl->PrimWriteIdx(ImDrawIdx(inner + i));
+    dl->PrimWriteIdx(ImDrawIdx(outer + j));
+    dl->PrimWriteIdx(ImDrawIdx(inner + j));
+  }
+}
+
+ImU32 Transparent(ImU32 c) { return c & ~IM_COL32_A_MASK; }
+
+// A rounded rect filled with a vertical gradient, `color_at(y)` with y 0 at the top and 1 at the
+// bottom; anti-aliased like ImGui's own fills (a 1 px fringe fading out across the edge).
+void FillRoundedGradient(ImDrawList* dl, ImVec2 min, ImVec2 max, float rounding, float alpha,
+                         const std::function<ImVec4(float)>& color_at) {
   const float h = max.y - min.y;
-  for (int r = 0; r < rows; ++r) {
-    // Only the edge cells hold any outline; skip the middle of the shape.
-    for (int c = 0; c < cols; ++c) {
-      const bool edge = r == 0 || r == rows - 1 || c == 0 || c == cols - 1;
-      if (!edge) continue;
-      const float x0 = min.x + w * float(c) / float(cols);
-      const float x1 = min.x + w * float(c + 1) / float(cols);
-      const float y0 = min.y + h * float(r) / float(rows);
-      const float y1 = min.y + h * float(r + 1) / float(rows);
-      dl->PushClipRect(ImVec2(c == 0 ? x0 - 2 : x0, r == 0 ? y0 - 2 : y0),
-                       ImVec2(c == cols - 1 ? x1 + 2 : x1, r == rows - 1 ? y1 + 2 : y1), true);
-      dl->AddRect(min, max, color_at((float(c) + 0.5f) / float(cols), (float(r) + 0.5f) / float(rows)),
-                  rounding, 0, thickness);
-      dl->PopClipRect();
+  if (h <= 1.0f || max.x - min.x <= 1.0f) {
+    return;
+  }
+  static thread_local Outline o;
+  static thread_local std::vector<ImVec2> shape, band;
+  BuildOutline(ImVec2(min.x + 0.5f, min.y + 0.5f), ImVec2(max.x - 0.5f, max.y - 0.5f),
+               std::max(0.0f, rounding - 0.5f), 8.0f, o);
+  auto col = [&](float y) { return Col(color_at(Clamp01((y - min.y) / h)), alpha); };
+  const ImVec2 uv = ImGui::GetFontTexUvWhitePixel();
+  // The body in horizontal bands: the colour is exact at each band's top and bottom and blends
+  // between, so the gradient follows its curve with no steps.
+  const int bands = std::clamp(int(h / 6.0f), 4, 48);
+  for (int b = 0; b < bands; ++b) {
+    const float y0 = min.y + h * float(b) / float(bands);
+    const float y1 = min.y + h * float(b + 1) / float(bands);
+    shape = o.p;
+    band.assign({ImVec2(min.x - 1, y0), ImVec2(max.x + 1, y0), ImVec2(max.x + 1, y1), ImVec2(min.x - 1, y1)});
+    ClipConvex(shape, band);
+    const int n = int(shape.size());
+    if (n < 3) continue;
+    dl->PrimReserve((n - 2) * 3, n);
+    const unsigned int base = dl->_VtxCurrentIdx;
+    for (const ImVec2& p : shape) dl->PrimWriteVtx(p, uv, col(p.y));
+    for (int i = 1; i + 1 < n; ++i) {
+      dl->PrimWriteIdx(ImDrawIdx(base));
+      dl->PrimWriteIdx(ImDrawIdx(base + i));
+      dl->PrimWriteIdx(ImDrawIdx(base + i + 1));
     }
+  }
+  // The anti-aliased edge.
+  const int n = int(o.p.size());
+  dl->PrimReserve(n * 6, n * 2);
+  const unsigned int base = dl->_VtxCurrentIdx;
+  for (int i = 0; i < n; ++i) dl->PrimWriteVtx(o.p[i], uv, col(o.p[i].y));
+  for (int i = 0; i < n; ++i) {
+    dl->PrimWriteVtx(ImVec2(o.p[i].x + o.n[i].x, o.p[i].y + o.n[i].y), uv, Transparent(col(o.p[i].y)));
+  }
+  WriteRingStrip(dl, base, base + n, n);
+}
+
+// A rounded outline whose colour varies over the shape (`color_at(x, y)`, both 0-1 from the top
+// left), blended smoothly along it; anti-aliased like ImGui's lines.
+void StrokeRoundedGradient(ImDrawList* dl, ImVec2 min, ImVec2 max, float rounding, float thickness,
+                           float alpha, const std::function<ImVec4(float, float)>& color_at) {
+  const float w = max.x - min.x, h = max.y - min.y;
+  if (w <= 1.0f || h <= 1.0f) {
+    return;
+  }
+  static thread_local Outline o;
+  BuildOutline(min, max, rounding, 12.0f, o);
+  const ImVec2 uv = ImGui::GetFontTexUvWhitePixel();
+  const float half = std::max(0.0f, (thickness - 1.0f) * 0.5f);
+  const int n = int(o.p.size());
+  // Four rings: faded outside, the line's two edges, faded inside.
+  dl->PrimReserve(n * 18, n * 4);
+  const unsigned int base = dl->_VtxCurrentIdx;
+  const float offsets[4] = {half + 1.0f, half, -half, -half - 1.0f};
+  for (int ring = 0; ring < 4; ++ring) {
+    for (int i = 0; i < n; ++i) {
+      const ImU32 c = Col(color_at((o.p[i].x - min.x) / w, (o.p[i].y - min.y) / h), alpha);
+      dl->PrimWriteVtx(ImVec2(o.p[i].x + o.n[i].x * offsets[ring], o.p[i].y + o.n[i].y * offsets[ring]),
+                       uv, ring == 0 || ring == 3 ? Transparent(c) : c);
+    }
+  }
+  for (int ring = 0; ring < 3; ++ring) {
+    WriteRingStrip(dl, base + unsigned(ring * n), base + unsigned((ring + 1) * n), n);
+  }
+}
+
+// A soft round light at `center`: `color` (its alpha the peak) fading smoothly to nothing at
+// `radius`, kept inside the rounded rectangle.
+void FillRadialInRounded(ImDrawList* dl, ImVec2 center, float radius, ImVec4 color, ImVec2 min,
+                         ImVec2 max, float rounding, float alpha) {
+  if (radius <= 1.0f || color.w * alpha <= 0.0f) {
+    return;
+  }
+  rounding = std::clamp(rounding, 0.0f, std::min(max.x - min.x, max.y - min.y) * 0.5f);
+  center.x = std::clamp(center.x, min.x + 1.0f, max.x - 1.0f);
+  center.y = std::clamp(center.y, min.y + 1.0f, max.y - 1.0f);
+  constexpr int kAngles = 48;
+  constexpr int kRings = 8;
+  const ImVec2 uv = ImGui::GetFontTexUvWhitePixel();
+  // 1 - smoothstep: flat in the middle, no crease at the edge.
+  auto falloff = [](float t) { return (1.0f - t) * (1.0f - t) * (1.0f + 2.0f * t); };
+  dl->PrimReserve(kAngles * 3 + (kRings - 1) * kAngles * 6, 1 + kRings * kAngles);
+  const unsigned int base = dl->_VtxCurrentIdx;
+  dl->PrimWriteVtx(center, uv, Col(color, alpha));
+  for (int k = 1; k <= kRings; ++k) {
+    const float t = float(k) / float(kRings);
+    const ImU32 c = Col(ImVec4(color.x, color.y, color.z, color.w * falloff(t)), alpha);
+    for (int a = 0; a < kAngles; ++a) {
+      const float ang = kPi * 2.0f * float(a) / float(kAngles);
+      const ImVec2 dir(std::cos(ang), std::sin(ang));
+      float reach = radius * t;
+      // A point past the shape's edge sits on the edge instead (found by halving).
+      if (RoundedSdf(ImVec2(center.x + dir.x * reach, center.y + dir.y * reach), min, max, rounding) > 0.0f) {
+        float lo = 0.0f, hi = reach;
+        for (int it = 0; it < 12; ++it) {
+          const float mid = (lo + hi) * 0.5f;
+          (RoundedSdf(ImVec2(center.x + dir.x * mid, center.y + dir.y * mid), min, max, rounding) > 0.0f
+               ? hi
+               : lo) = mid;
+        }
+        reach = lo;
+      }
+      dl->PrimWriteVtx(ImVec2(center.x + dir.x * reach, center.y + dir.y * reach), uv, c);
+    }
+  }
+  for (int a = 0; a < kAngles; ++a) {
+    dl->PrimWriteIdx(ImDrawIdx(base));
+    dl->PrimWriteIdx(ImDrawIdx(base + 1 + a));
+    dl->PrimWriteIdx(ImDrawIdx(base + 1 + (a + 1) % kAngles));
+  }
+  for (int k = 1; k < kRings; ++k) {
+    WriteRingStrip(dl, base + 1 + unsigned((k - 1) * kAngles), base + 1 + unsigned(k * kAngles), kAngles);
+  }
+}
+
+// A soft shadow: the shape at `color` (its alpha the darkest), fading smoothly to nothing
+// `spread` pixels past its edge.
+void SoftShadow(ImDrawList* dl, ImVec2 min, ImVec2 max, float rounding, float spread, ImVec4 color,
+                float alpha) {
+  static thread_local Outline o;
+  BuildOutline(min, max, rounding, 1e9f, o);
+  const ImVec2 uv = ImGui::GetFontTexUvWhitePixel();
+  const int n = int(o.p.size());
+  constexpr int kRings = 5;
+  auto falloff = [](float t) { return (1.0f - t) * (1.0f - t) * (1.0f + 2.0f * t); };
+  dl->PrimReserve((n - 2) * 3 + kRings * n * 6, (kRings + 1) * n);
+  const unsigned int base = dl->_VtxCurrentIdx;
+  for (int k = 0; k <= kRings; ++k) {
+    const float t = float(k) / float(kRings);
+    const ImU32 c = Col(ImVec4(color.x, color.y, color.z, color.w * falloff(t)), alpha);
+    for (int i = 0; i < n; ++i) {
+      dl->PrimWriteVtx(ImVec2(o.p[i].x + o.n[i].x * spread * t, o.p[i].y + o.n[i].y * spread * t), uv, c);
+    }
+  }
+  for (int i = 1; i + 1 < n; ++i) {
+    dl->PrimWriteIdx(ImDrawIdx(base));
+    dl->PrimWriteIdx(ImDrawIdx(base + i));
+    dl->PrimWriteIdx(ImDrawIdx(base + i + 1));
+  }
+  for (int k = 0; k < kRings; ++k) {
+    WriteRingStrip(dl, base + unsigned(k * n), base + unsigned((k + 1) * n), n);
   }
 }
 
@@ -715,7 +900,6 @@ void DrawGlass(ImDrawList* dl, ImVec2 min, ImVec2 max, float alpha, ImVec4 tint,
   rounding = std::min(rounding, (max.y - min.y) * 0.5f);
   const float w = max.x - min.x;
   const float h = max.y - min.y;
-  const int strips = std::clamp(int(h / 6.0f), 6, 24);
   const float tw = tint.w > 0.0f ? 0.22f : 0.0f;
   // Only the outermost glass frosts the screen: glass inside glass shows the glass under it.
   const bool frosted = depth > 0.0f && g_backdrop;
@@ -726,13 +910,9 @@ void DrawGlass(ImDrawList* dl, ImVec2 min, ImVec2 max, float alpha, ImVec4 tint,
   }
 
   if (depth > 0.0f) {
-    // Many faint layers rather than a few strong ones, so no contour lines show; a tight
-    // contact shadow under the edge, then a wide soft one.
-    for (int i = 0; i < 12; ++i) {
-      const float e = float(i) * 1.7f;
-      dl->AddRectFilled(ImVec2(min.x - e, min.y - e + 7), ImVec2(max.x + e, max.y + e + 7),
-                        Col(ImVec4(0, 0, 0, 0.009f * depth), alpha), rounding + e);
-    }
+    // A wide soft shadow fading smoothly over 19 px, then a tight contact shadow under the edge.
+    SoftShadow(dl, ImVec2(min.x, min.y + 7), ImVec2(max.x, max.y + 7), rounding, 19.0f,
+               ImVec4(0, 0, 0, 0.10f * depth), alpha);
     dl->AddRectFilled(ImVec2(min.x + 1, min.y + 2), ImVec2(max.x - 1, max.y + 2),
                       Col(ImVec4(0, 0, 0, 0.12f * depth), alpha), rounding);
   }
@@ -747,33 +927,28 @@ void DrawGlass(ImDrawList* dl, ImVec2 min, ImVec2 max, float alpha, ImVec4 tint,
     }
   }
   // Body: smoked glass, lighter at the top where it catches the light.
-  FillRoundedGradient(dl, min, max, rounding, strips, [&](float y) {
+  FillRoundedGradient(dl, min, max, rounding, alpha, [&](float y) {
     const float gloss = 0.11f * (1.0f - Smooth(0.0f, 0.55f, y));
     const float bounce = 0.04f * Smooth(0.7f, 1.0f, y);
     const ImVec4 c = Mix(body, ImVec4(1, 1, 1, body.w), gloss + bounce);
-    return Col(ImVec4(c.x, c.y, c.z, body.w + gloss * 0.5f), alpha);
+    return ImVec4(c.x, c.y, c.z, body.w + gloss * 0.5f);
   });
   // A tint glow pooled in the top-left corner, under the rim.
   if (tw > 0.0f) {
     const float r = std::min(w, h) * 0.9f;
-    const ImVec2 c(min.x + r * 0.35f, min.y + r * 0.25f);
-    for (int i = 0; i < 8; ++i) {
-      FillCircleInRounded(dl, c, r * (1.0f - float(i) / 8.0f), min, max, rounding,
-                          Col(ImVec4(tint.x, tint.y, tint.z, 0.018f), alpha));
-    }
+    FillRadialInRounded(dl, ImVec2(min.x + r * 0.35f, min.y + r * 0.25f), r,
+                        ImVec4(tint.x, tint.y, tint.z, 0.13f), min, max, rounding, alpha);
   }
 
   // Specular rim, lit from the top left; then a faint inner rim that gives the edge thickness.
   const ImVec4 rim = Mix(ImVec4(1, 1, 1, 1), ImVec4(tint.x, tint.y, tint.z, 1), tw * 1.4f);
-  const int cols = std::clamp(int(w / 40.0f), 4, 10);
-  const int rows = std::clamp(int(h / 14.0f), 4, 10);
-  StrokeRoundedField(dl, min, max, rounding, 1.0f, cols, rows, [&](float x, float y) {
-    return Col(ImVec4(rim.x, rim.y, rim.z, RimLight(x, y)), alpha);
+  StrokeRoundedGradient(dl, min, max, rounding, 1.0f, alpha, [&](float x, float y) {
+    return ImVec4(rim.x, rim.y, rim.z, RimLight(x, y));
   });
-  StrokeRoundedField(dl, ImVec2(min.x + 1.5f, min.y + 1.5f), ImVec2(max.x - 1.5f, max.y - 1.5f),
-                     std::max(0.0f, rounding - 1.5f), 1.0f, cols, rows, [&](float x, float y) {
-                       return Col(ImVec4(1, 1, 1, RimLight(x, y) * 0.22f), alpha);
-                     });
+  StrokeRoundedGradient(dl, ImVec2(min.x + 1.5f, min.y + 1.5f), ImVec2(max.x - 1.5f, max.y - 1.5f),
+                        std::max(0.0f, rounding - 1.5f), 1.0f, alpha, [&](float x, float y) {
+                          return ImVec4(1, 1, 1, RimLight(x, y) * 0.22f);
+                        });
 
   // The lens line just inside the top edge, brightest left of centre.
   const float inset = rounding * 0.8f;
@@ -792,28 +967,39 @@ void DrawCard(ImDrawList* dl, ImVec2 min, ImVec2 max, float alpha, ImVec4 tint, 
   DrawGlass(dl, min, max, alpha, tint, rounding, 1.0f);
 }
 
+void DrawSheet(ImDrawList* dl, ImVec2 min, ImVec2 max, float alpha, float rounding) {
+  const Theme& t = g_theme;
+  // Text over the game's own text must read: under clear glass the body is denser than a card's
+  // (with the backdrop blur, the frost covers this layer).
+  dl->AddRectFilled(min, max, Col(ImVec4(0.02f, 0.025f, 0.035f, 0.86f), alpha), rounding);
+  // The accent at the usual 22% reads maroon over a whole sheet when it's red, so a sheet takes
+  // it halfway to the glass's own colour.
+  const ImVec4 tint = Mix(t.accent, ImVec4(t.surface.x, t.surface.y, t.surface.z, 1), 0.5f);
+  DrawCard(dl, min, max, alpha, ImVec4(tint.x, tint.y, tint.z, 1.0f), rounding);
+  // Frosted, the glass thins its smoke to let the blur's colour in; over a bright scene that
+  // leaves dim text faint, so a sheet gets a little more smoke on top.
+  if (g_backdrop_available) {
+    dl->AddRectFilled(min, max, Col(ImVec4(0.02f, 0.025f, 0.035f, 0.30f), alpha), rounding);
+  }
+}
+
 void DrawChip(ImDrawList* dl, ImVec2 min, ImVec2 max, float alpha, float strength, float rounding) {
   if (rounding < 0) {
     rounding = (max.y - min.y) * 0.5f;
   }
   rounding = std::min(rounding, (max.y - min.y) * 0.5f);
-  const int strips = std::clamp(int((max.y - min.y) / 6.0f), 4, 14);
-  FillRoundedGradient(dl, min, max, rounding, strips, [&](float y) {
-    return Col(ImVec4(1, 1, 1, (0.045f + 0.05f * (1.0f - y)) * strength), alpha);
+  FillRoundedGradient(dl, min, max, rounding, alpha, [&](float y) {
+    return ImVec4(1, 1, 1, (0.045f + 0.05f * (1.0f - y)) * strength);
   });
-  const int cols = std::clamp(int((max.x - min.x) / 50.0f), 3, 8);
-  StrokeRoundedField(dl, min, max, rounding, 1.0f, cols, 3, [&](float x, float y) {
-    return Col(ImVec4(1, 1, 1, RimLight(x, y) * 0.62f * std::min(strength, 1.8f)), alpha);
+  StrokeRoundedGradient(dl, min, max, rounding, 1.0f, alpha, [&](float x, float y) {
+    return ImVec4(1, 1, 1, RimLight(x, y) * 0.62f * std::min(strength, 1.8f));
   });
 }
 
 void DrawGlint(ImDrawList* dl, ImVec2 min, ImVec2 max, ImVec2 at, float radius, float strength,
                float rounding) {
   rounding = ShapeRounding(min, max, rounding);
-  for (int i = 0; i < 10; ++i) {
-    FillCircleInRounded(dl, at, radius * (1.0f - float(i) / 10.0f), min, max, rounding,
-                        Col(ImVec4(1, 1, 1, 0.012f * strength)));
-  }
+  FillRadialInRounded(dl, at, radius, ImVec4(1, 1, 1, 0.12f * strength), min, max, rounding, 1.0f);
 }
 
 void DrawRing(ImDrawList* dl, ImVec2 center, float radius, float thickness, float fraction,
@@ -891,8 +1077,8 @@ void DrawIcon(ImDrawList* dl, ImTextureID texture, ImVec2 min, float size, float
   dl->AddImageRounded(texture, min, max, ImVec2(0, 0), ImVec2(1, 1),
                       Col(ImVec4(tint, tint, tint * 1.03f, 1.0f), alpha), rounding);
   // The icon sits under the same light as the glass around it.
-  StrokeRoundedField(dl, min, max, rounding, 1.0f, 3, 3, [&](float x, float y) {
-    return Col(ImVec4(1, 1, 1, RimLight(x, y) * 0.7f), alpha);
+  StrokeRoundedGradient(dl, min, max, rounding, 1.0f, alpha, [&](float x, float y) {
+    return ImVec4(1, 1, 1, RimLight(x, y) * 0.7f);
   });
 }
 

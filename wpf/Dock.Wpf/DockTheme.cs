@@ -22,6 +22,11 @@ public static class DockTheme
 
     public static Color Accent { get; private set; } = DefaultAccent;
 
+    /// <summary>The game's folder, where SetAccent leaves the accent for the game's own panels
+    /// (dock-theme.ini, read by dock::LauncherAccent). The launcher's folder by default, since a
+    /// launcher ships next to its game; null to keep the accent to the launcher.</summary>
+    public static string? GameFolder { get; set; } = AppContext.BaseDirectory;
+
     // Alpha of the accent glass on the main button, and of the glow in a tinted card's corner.
     const byte GlassAlpha = 0xB8;  // 72%, the same see-through as the glass body
     const byte GlowAlpha = 0x30;
@@ -54,6 +59,24 @@ public static class DockTheme
 
         resources["Dock.AccentColor"] = accent;
         Accent = accent;
+        ShareWithGame(accent);
+    }
+
+    // Writes "accent=#RRGGBB" for the game, only when it changes. A read-only install folder
+    // just means the game keeps its own accent.
+    static void ShareWithGame(Color accent)
+    {
+        if (string.IsNullOrEmpty(GameFolder)) return;
+        try
+        {
+            var path = System.IO.Path.Combine(GameFolder, "dock-theme.ini");
+            var text = $"; Written by the launcher: the game's panels take this accent.\naccent=#{accent.R:X2}{accent.G:X2}{accent.B:X2}\n";
+            if (System.IO.File.Exists(path) && System.IO.File.ReadAllText(path) == text) return;
+            System.IO.File.WriteAllText(path, text);
+        }
+        catch (Exception e) when (e is System.IO.IOException or UnauthorizedAccessException)
+        {
+        }
     }
 
     /// <summary>Parses "#RRGGBB" (or "RRGGBB") for accents read from config files.</summary>

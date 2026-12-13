@@ -335,8 +335,7 @@ void AchievementsPanel::Sheet::OnDraw(ImGuiIO& io) {
       // Unclipped: the card's shadow reaches past the window, and the window's clip would cut it
       // off square at the corners.
       dl->PushClipRectFullScreen();
-      dl->AddRectFilled(a, b, Col(ImVec4(0.02f, 0.025f, 0.035f, 0.62f), glass_in), 32.0f);
-      DrawCard(dl, a, b, glass_in, t.accent, 32.0f);
+      DrawSheet(dl, a, b, glass_in, 32.0f);
       dl->PopClipRect();
       if (ImGui::IsWindowHovered(ImGuiHoveredFlags_RootAndChildWindows)) {
         DrawGlint(dl, a, b, io.MousePos, 260.0f, 0.8f * in, 32.0f);

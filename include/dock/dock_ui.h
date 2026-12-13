@@ -36,10 +36,17 @@ struct Theme {
   ImVec4 text_dim{0.64f, 0.68f, 0.75f, 1.0f};
   ImVec4 text_faint{0.52f, 0.56f, 0.63f, 1.0f};
   float rounding = 22.0f;
+  // Take the accent the player's launcher uses, when there is one (LauncherAccent), so the
+  // game's own panels match the launcher's theme. Turn off to keep `accent` always.
+  bool follow_launcher = true;
 };
 
 const Theme& GetTheme();
+// Sets the theme. With follow_launcher, `accent` gives way to LauncherAccent's colour.
 void SetTheme(Theme theme);
+// The accent the player's launcher saved for the game: Dock UI's WPF launcher writes it to
+// dock-theme.ini next to the game ("accent=#RRGGBB") whenever it changes. False if there is none.
+bool LauncherAccent(ImVec4* out);
 
 // Pixels per Dock UI unit for the text helpers below (sizes, tracking, key caps, shadows) and
 // FontSize. Leave it at 1 where the host's drawer already scales ImGui to the window (the ReX
@@ -135,6 +142,9 @@ void DrawGlass(ImDrawList* dl, ImVec2 min, ImVec2 max, float alpha, ImVec4 tint 
 // DrawGlass with its shadow: a floating card.
 void DrawCard(ImDrawList* dl, ImVec2 min, ImVec2 max, float alpha, ImVec4 tint = ImVec4(0, 0, 0, 0),
               float rounding = -1.0f);
+// A full sheet of text over the game (settings, achievements): a card with a denser body, so
+// text reads over a busy scene, tinted lightly by the accent.
+void DrawSheet(ImDrawList* dl, ImVec2 min, ImVec2 max, float alpha, float rounding);
 // A light glass chip for things sitting on glass (key caps, rows, tab thumbs). Capsule by
 // default; `strength` scales its brightness (hover, selection).
 void DrawChip(ImDrawList* dl, ImVec2 min, ImVec2 max, float alpha, float strength = 1.0f,

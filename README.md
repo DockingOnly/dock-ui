@@ -195,6 +195,11 @@ whenever the game being built or launched changes; everything accent-coloured fa
 DockUi.DockTheme.SetAccent(Color.FromRgb(0xFF, 0x6B, 0x3D));
 ```
 
+`SetAccent` also leaves the colour in `dock-theme.ini` in the launcher's folder (set
+`DockTheme.GameFolder` if the game lives elsewhere, or null to keep it to the launcher). The
+game's `dock::SetTheme` reads it, so the in-game panels, settings sheet included, take the
+launcher's accent; `Theme::follow_launcher = false` keeps the game's own.
+
 Launcher XAML must refer to the accent brushes (`Dock.Accent`, `Dock.AccentText`,
 `Dock.AccentGlass`, `Dock.AccentGlow`, `Dock.OnAccent`) with `DynamicResource`, or it won't
 follow the change.
@@ -252,6 +257,20 @@ dotnet run --project tools/wpf-preview -- tools\wpf-preview\preview.xaml preview
 ```powershell
 dotnet run --project tools/wpf-preview -- tools\wpf-preview\preview-achievements.xaml ach.png "#4DB8FF" "$env:USERPROFILE\Documents\nhl3on3\achievements" 58410975
 ```
+
+## Keeping every game current
+
+Every recomp builds with Dock UI's current `main`. `tools/sync-games.ps1` moves each game's
+`thirdparty/dock-ui` checkout to it (a game is any folder next to this repo with that
+checkout, so a new recomp joins by adding the submodule); `-Commit` also commits the pointer
+in each game, on its current branch, and nothing else. Turn on the hook once per clone and it
+runs after every commit on `main`, so the games build with the change straight away:
+
+```powershell
+git config core.hooksPath tools/hooks
+```
+
+The hook only moves checkouts; commit the pointer in a game (or run `-Commit`) once it builds.
 
 ## Known limits
 

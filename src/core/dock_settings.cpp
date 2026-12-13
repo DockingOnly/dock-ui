@@ -564,24 +564,13 @@ struct SettingsSheet::State {
   // --- The sheet ----------------------------------------------------------------------------------
 
   void DrawSheet(ImDrawList* dl, ImGuiIO& io, ImVec2 min, ImVec2 max, float glass_in, float spring) {
-    const Theme& t = GetTheme();
     // The sheet springs open from a little smaller, and shrinks a little as it leaves.
     const float sc = closing ? 1.0f - 0.03f * (1.0f - in) : 0.94f + 0.06f * spring;
     const ImVec2 c((min.x + max.x) * 0.5f, (min.y + max.y) * 0.5f);
     const ImVec2 hs((max.x - min.x) * 0.5f * sc, (max.y - min.y) * 0.5f * sc);
     const ImVec2 a(c.x - hs.x, c.y - hs.y), b(c.x + hs.x, c.y + hs.y);
     dl->PushClipRectFullScreen();  // the shadow reaches past the window
-    // A sheet of text over the game's own text is hard to read through clear glass, so the body
-    // is denser than a toast's, and the accent only tints it lightly (a red accent at the usual
-    // 22% reads maroon over a whole sheet). With the backdrop blur, the frost covers this fill.
-    dl->AddRectFilled(a, b, Col(ImVec4(0.02f, 0.025f, 0.035f, 0.86f), glass_in), U(kRounding));
-    const ImVec4 tint = Mix(t.accent, ImVec4(t.surface.x, t.surface.y, t.surface.z, 1), 0.5f);
-    DrawCard(dl, a, b, glass_in, ImVec4(tint.x, tint.y, tint.z, 1.0f), U(kRounding));
-    // Frosted, the glass thins its smoke to let the blur's colour in; over a bright scene that
-    // leaves dim text faint, so a sheet of text gets a little more smoke on top.
-    if (BackdropAvailable()) {
-      dl->AddRectFilled(a, b, Col(ImVec4(0.02f, 0.025f, 0.035f, 0.30f), glass_in), U(kRounding));
-    }
+    dock::DrawSheet(dl, a, b, glass_in, U(kRounding));
     dl->PopClipRect();
     if (!closing && ImGui::IsWindowHovered(ImGuiHoveredFlags_RootAndChildWindows)) {
       DrawGlint(dl, a, b, io.MousePos, U(260.0f), 0.8f * in, U(kRounding));

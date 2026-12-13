@@ -15,8 +15,14 @@ theme mirrors them. Units are pixels at 1080p.
 - **Rim**: a 1 px specular edge lit from the top left, fading down the sides. A fainter inner
   rim 1.5 px inside gives the edge thickness.
 - **Lens line**: a 1 px highlight just inside the top edge, brightest left of centre.
-- **Shadow**: many faint layers offset 7 px down, plus a tight contact shadow. Glass inside
-  glass has no shadow (`depth = 0`).
+- **Shadow**: a soft shadow offset 7 px down, fading out over 19 px, plus a tight contact
+  shadow. Glass inside glass has no shadow (`depth = 0`).
+- **Sheet**: a whole panel of text over the game (settings, achievements) is a card with a
+  denser body, so text reads over a busy scene, and the accent tints it at half strength
+  (`dock::DrawSheet`). Both sheets use it.
+- **No banding**: every soft gradient (body, rim, shadow, glow, glint, sheen) blends per
+  vertex. Never build one from stacked flat layers, strips or rings: at a few percent each, the
+  steps between them show as contour lines, worst on dark glass.
 - **Tint**: the accent (or the reward gold) washes about 22% into the body and the rim, and
   pools as a soft glow in the top-left corner.
 - **Rounding**: 22 by default, capped at a capsule. Chips (key caps, rows, tabs) are capsules.
@@ -36,7 +42,9 @@ theme mirrors them. Units are pixels at 1080p.
 
 Only the accent changes per game. Do not add per-game colours elsewhere. In game it is set
 once (`dock::SetTheme`); a launcher can switch it live as the selected game changes
-(`DockTheme.SetAccent`), with a 0.35 s eased fade. Derived from it:
+(`DockTheme.SetAccent`), with a 0.35 s eased fade. The game follows the launcher: SetAccent
+leaves the colour in `dock-theme.ini` next to the game, and `dock::SetTheme` takes it over the
+game's own accent (`Theme::follow_launcher`), so the in-game panels match the launcher. Derived from it:
 
 - **Accent glass**: the accent at the glass body's 72%, for the main button.
 - **Accent text**: the accent, lifted toward white when it is too dark to read on glass.

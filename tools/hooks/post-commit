@@ -1,0 +1,7 @@
+#!/bin/sh
+# After each commit on main, move every game's Dock UI checkout to it (tools/sync-games.ps1).
+# Turn on once per clone: git config core.hooksPath tools/hooks
+[ "$(git branch --show-current)" = "main" ] || exit 0
+root="$(git rev-parse --show-toplevel)"
+if command -v pwsh >/dev/null 2>&1; then ps=pwsh; else ps=powershell; fi
+"$ps" -NoProfile -ExecutionPolicy Bypass -File "$root/tools/sync-games.ps1" -Quiet || true
