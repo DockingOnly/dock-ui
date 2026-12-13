@@ -12,7 +12,7 @@
 #
 # Game code includes <dock/dock_ui.h>, <dock/dock_settings.h>, <dock/dock_toasts.h>,
 # <dock/dock_achievements.h>, <dock/dock_perf.h>, <dock/dock_pad.h>, <dock/dock_debug_window.h>, <dock/dock_performance.h>,
-# <dock/rex13/dock_performance.h>.
+# <dock/dock_input.h>, <dock/rex13/dock_performance.h>, <dock/rex13/dock_pads.h>.
 
 cmake_minimum_required(VERSION 3.25)
 project(dock_ui LANGUAGES CXX)
@@ -38,6 +38,7 @@ target_sources(dock_ui_rex INTERFACE
     ${CMAKE_CURRENT_SOURCE_DIR}/src/rex/dock_achievements.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/rex/dock_app.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/rex/dock_performance.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/rex/dock_input.cpp
 )
 target_link_libraries(dock_ui_rex INTERFACE dock_ui)
 
@@ -46,6 +47,7 @@ target_link_libraries(dock_ui_rex INTERFACE dock_ui)
 add_library(dock_ui_rex13 INTERFACE)
 target_sources(dock_ui_rex13 INTERFACE
     ${CMAKE_CURRENT_SOURCE_DIR}/src/rex13/dock_performance.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/rex13/dock_pads.cpp
 )
 target_link_libraries(dock_ui_rex13 INTERFACE dock_ui)
 

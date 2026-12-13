@@ -10,6 +10,8 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <mutex>
+#include <utility>
 #include <vector>
 
 #include <dock/dock_ui.h>
@@ -33,8 +35,12 @@ constexpr uint16_t kNintendo = 0x057E;
 bool IsDualSense(uint16_t product) { return product == 0x0CE6 || product == 0x0DF2; }
 
 std::atomic<int> g_choice{int(PadStyle::kAuto)};
-// The controller reported last (ReportPad), vendor << 16 | product; 0 for none.
-std::atomic<uint32_t> g_reported{0};
+// The controller reported last (ReportPad): 0 for none, else 1 + style * 2 + dualsense.
+std::atomic<int> g_reported{0};
+
+std::mutex g_watcher_mutex;  // held while the watcher runs, and to change it
+std::function<void()> g_watcher;
+std::atomic<int64_t> g_watched_at{0};  // steady clock, ms
 
 // The scan's answer, kept for 2 s (UI thread).
 struct Seen {
@@ -100,8 +106,8 @@ Seen Scan() {
 Seen Resolve() {
   const PadStyle choice = PadStyle(g_choice.load(std::memory_order_relaxed));
   if (choice != PadStyle::kAuto) return {choice, true};
-  if (const uint32_t r = g_reported.load(std::memory_order_relaxed); r != 0) {
-    return FromIds(uint16_t(r >> 16), uint16_t(r));
+  if (const int r = g_reported.load(std::memory_order_relaxed); r != 0) {
+    return {PadStyle((r - 1) / 2), ((r - 1) & 1) != 0};
   }
   const auto now = std::chrono::steady_clock::now();
   if (!g_ever_scanned || now - g_scanned > std::chrono::seconds(2)) {
@@ -188,8 +194,49 @@ std::string_view PadStyleName(PadStyle style) {
   }
 }
 
-void ReportPad(uint16_t usb_vendor, uint16_t usb_product) {
-  g_reported.store(uint32_t(usb_vendor) << 16 | usb_product, std::memory_order_relaxed);
+PadStyle PadStyleFromName(std::string_view name, bool* dualsense) {
+  const std::string s = Lower(name);
+  auto has = [&](std::string_view part) { return s.find(part) != std::string::npos; };
+  if (dualsense) *dualsense = has("ps5") || has("dualsense");
+  if (has("ps3") || has("ps4") || has("ps5") || has("dualsense") || has("dualshock") ||
+      has("playstation")) {
+    return PadStyle::kPlayStation;
+  }
+  if (has("switch") || has("joy-con") || has("joycon") || has("nintendo")) return PadStyle::kNintendo;
+  if (has("xbox") || has("xinput") || has("x360")) return PadStyle::kXbox;
+  return PadStyle::kAuto;
+}
+
+void ReportPadStyle(PadStyle style, bool dualsense) {
+  g_reported.store(style == PadStyle::kAuto ? 0 : 1 + int(style) * 2 + (dualsense ? 1 : 0),
+                   std::memory_order_relaxed);
+}
+
+void ReportPad(uint16_t usb_vendor, uint16_t usb_product, std::string_view name) {
+  bool dualsense = false;
+  if (const PadStyle by_name = PadStyleFromName(name, &dualsense); by_name != PadStyle::kAuto) {
+    ReportPadStyle(by_name, dualsense);
+  } else if (usb_vendor != 0 || !name.empty()) {
+    const Seen seen = FromIds(usb_vendor, usb_product);
+    ReportPadStyle(seen.style, seen.dualsense);
+  } else {
+    ReportPadStyle(PadStyle::kAuto);
+  }
+}
+
+void SetPadWatcher(std::function<void()> watcher) {
+  std::lock_guard lock(g_watcher_mutex);
+  g_watcher = std::move(watcher);
+}
+
+void PollPads() {
+  const int64_t now = std::chrono::duration_cast<std::chrono::milliseconds>(
+                          std::chrono::steady_clock::now().time_since_epoch())
+                          .count();
+  int64_t last = g_watched_at.load(std::memory_order_relaxed);
+  if (now - last < 50 || !g_watched_at.compare_exchange_strong(last, now)) return;
+  std::unique_lock lock(g_watcher_mutex, std::try_to_lock);
+  if (lock && g_watcher) g_watcher();
 }
 
 PadStyle CurrentPadStyle() { return Resolve().style; }

@@ -14,16 +14,19 @@
 // Every Dock UI hint uses them, so the settings sheet, the achievements panel and the toasts
 // follow the controller by themselves.
 //
-// Which controller: PadStyle::kAuto (the default) looks at the connected controllers at most
-// every 2 s: a Sony one gives PlayStation, a Nintendo one Nintendo, anything else Xbox. A host
-// that knows better says so: SetPadStyle with the player's choice, or ReportPad with the USB ids
-// of the controller last used. RECOMPLAUNCHER_PAD (xbox, playstation, nintendo), which
-// RecompLauncher sets, counts when no Sony or Nintendo controller is seen (Steam Input can hide
-// one behind a virtual Xbox pad).
+// Which controller: PadStyle::kAuto (the default) follows the controller pressed last, which the
+// ReX layers report (dock::App by itself; dock::rex13::WatchPads on SDK 0.13), so with an Xbox
+// and a PlayStation pad both connected the prompts change with the one in use. Until one is
+// pressed, it looks at the connected controllers at most every 2 s: a Sony one gives
+// PlayStation, a Nintendo one Nintendo, anything else Xbox. RECOMPLAUNCHER_PAD (xbox,
+// playstation, nintendo), which RecompLauncher sets, counts when no Sony or Nintendo controller
+// is seen (Steam Input can hide one behind a virtual Xbox pad). SetPadStyle with a fixed style
+// (the player's choice) overrides all of it.
 
 #pragma once
 
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -42,9 +45,22 @@ void SetPadStyle(PadStyle style);
 // "auto", "xbox", "playstation" (or "ps"), "nintendo" (or "switch"); case ignored.
 std::optional<PadStyle> ParsePadStyle(std::string_view text);
 std::string_view PadStyleName(PadStyle style);  // "auto", "xbox", "playstation", "nintendo"
-// The controller the player used last, by its USB vendor and product ids (an SDL host has them:
-// SDL_GetGamepadVendor / SDL_GetGamepadProduct). Wins over the scan in kAuto. Any thread.
-void ReportPad(uint16_t usb_vendor, uint16_t usb_product);
+// The controller pressed last, by what the host knows of it: its USB vendor and product ids,
+// its name ("PS5 Controller", "Nintendo Switch Pro Controller": SDL's names), or both; 0 and
+// empty for unknown. A name that tells wins, as it also names a pad behind Steam Input. Wins over
+// the scan in kAuto; nothing known at all clears it. Any thread.
+void ReportPad(uint16_t usb_vendor, uint16_t usb_product, std::string_view name = {});
+// The same, when the host knows the family (kAuto clears it). `dualsense`: the Back button is
+// Create rather than Share.
+void ReportPadStyle(PadStyle style, bool dualsense = false);
+// What a name says, or kAuto when it says nothing (a "Controller", a "Gamepad").
+PadStyle PadStyleFromName(std::string_view name, bool* dualsense = nullptr);
+
+// The host's watcher: a function that looks at the controllers and reports the one with fresh
+// input (ReportPad). PollPads runs it, at most every 50 ms and never twice at once; any thread.
+// The ReX layers set one; a host of its own can too, and call PollPads where it reads input.
+void SetPadWatcher(std::function<void()> watcher);
+void PollPads();
 // The style prompts are drawn in now (never kAuto). UI thread.
 PadStyle CurrentPadStyle();
 
