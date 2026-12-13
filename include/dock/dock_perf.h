@@ -19,7 +19,8 @@
 // previous frame was swapped (the oldest input that frame can have acted on) to its own swap.
 // That is the part of the latency the game itself adds. With FramePresented it runs to the
 // first present after the swap instead. The display's own scan-out and the controller's
-// polling come on top, and neither is visible to the game.
+// polling come on top, and neither is visible to the game. A host that never calls InputRead
+// (it can't see the reads) gets no latency row.
 
 #pragma once
 
@@ -76,6 +77,7 @@ struct Snapshot {
   // 2 ms long but under 1.5x) and missed (1.5x or more: a frame skipped).
   double on_time = 0, early = 0, late = 0, missed = 0;
 
+  bool inputs_seen = false;    // InputRead has been called (the game reports its input reads)
   bool has_latency = false;
   bool latency_to_present = false;  // measured to the present rather than the swap
   double latency_avg_ms = 0, latency_p95_ms = 0;

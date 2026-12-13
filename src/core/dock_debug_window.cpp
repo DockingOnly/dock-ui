@@ -96,7 +96,7 @@ struct DebugWindow::State {
     if (p.has_latency) {
       lines.push_back({p.latency_to_present ? "Input to screen" : "Input to swap",
                        Format("%.1f ms avg  \xC2\xB7  %.1f p95", p.latency_avg_ms, p.latency_p95_ms)});
-    } else {
+    } else if (p.inputs_seen) {
       lines.push_back({"Input latency", "No input read yet"});
     }
     if (p.has_presents && !p.frame_gen.active) {

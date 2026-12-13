@@ -29,6 +29,8 @@ struct Frame {
 
 // The first input read since the last swap, 0 for none yet. Written by any thread.
 std::atomic<int64_t> g_first_input{0};
+// Whether InputRead was ever called: a host that can't see input reads shows no latency row.
+std::atomic<bool> g_inputs_seen{false};
 
 std::mutex g_mutex;  // guards everything below
 std::array<Frame, kCapacity> g_frames;
@@ -76,6 +78,7 @@ void FrameSwapped() {
 }
 
 void InputRead() {
+  g_inputs_seen.store(true, std::memory_order_relaxed);
   int64_t expected = 0;
   // Only the first read after a swap counts; later ones leave it be.
   if (g_first_input.load(std::memory_order_relaxed) == 0) {
@@ -126,6 +129,7 @@ void Reset() {
 Snapshot Read(size_t history) {
   history = std::clamp<size_t>(history, 1, kCapacity);
   Snapshot s;
+  s.inputs_seen = g_inputs_seen.load(std::memory_order_relaxed);
   const int64_t now = NowNs();
   std::vector<int64_t> swaps;
   {
