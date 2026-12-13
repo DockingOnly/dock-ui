@@ -2,6 +2,7 @@
 
 #include <dock/dock_app.h>
 
+#include <string>
 #include <utility>
 
 #include <rex/cvar.h>
@@ -13,7 +14,10 @@
 #include <rex/ui/ui_event.h>
 
 #include <dock/dock_achievements.h>
+#include <dock/dock_perf.h>
 #include <dock/dock_toasts.h>
+
+#include "dock_performance.h"
 
 namespace dock {
 
@@ -32,12 +36,33 @@ void App::OnPostSetup() {
   // The runtime stops reading controllers while the mouse is over one of its overlays. Keep
   // reading them while the panel is open, so the pad works wherever the mouse rests (the game
   // is told a system screen is up meanwhile, see dock_achievements.h).
+  //
+  // The drivers ask this each time the game reads a controller, so it also marks the input
+  // reads the performance window measures latency from.
   if (auto* input = static_cast<rex::input::InputSystem*>(runtime()->input_system());
       input && imgui_drawer()) {
     input->SetActiveCallback([this] {
+      perf::InputRead();
       return AchievementsPanelOpen() || !imgui_drawer()->GetIO().WantCaptureMouse;
     });
   }
+
+  if (options_.performance_window && imgui_drawer()) {
+    const std::string key =
+        options_.performance.toggle_key.empty() ? "F9" : options_.performance.toggle_key;
+    SetupPerformanceWindow(
+        imgui_drawer(), immediate_drawer(),
+        [this](std::function<void()> work) { RunOnUiThread(std::move(work)); },
+        options_.performance, [] { return rex::cvar::GetFlagByName("bind_performance"); });
+    rex::ui::RegisterBind("bind_performance", key,
+                          "Show or hide the performance window (frame rate, frame times, latency)",
+                          [] { TogglePerformanceWindow(); });
+  }
+  // The SDK's F3 overlay shows the same frame rate, unless the game gives it its own.
+  SetGuestFrameStats([] {
+    const perf::Snapshot s = perf::Read(60);
+    return rex::ui::FrameStats{.frame_time_ms = s.frame_ms_avg, .fps = s.fps, .frame_count = s.frames};
+  });
 }
 
 void App::OnPreLaunchModule() {
@@ -56,6 +81,7 @@ void App::OnConfigureFonts(ImFontAtlas* atlas) {
 }
 
 void App::OnShutdown() {
+  ShutdownPerformanceWindow();
   ShutdownAchievementsPanel();
   ShutdownToasts();
 }
@@ -90,6 +116,10 @@ void App::ToggleAchievements() {
                             0, false, false, false, false, false);
     rex::ui::ProcessKeyEvent(press);
   });
+}
+
+void App::TogglePerformance() {
+  RunOnUiThread([] { TogglePerformanceWindow(); });
 }
 
 void App::RunOnUiThread(std::function<void()> work) {

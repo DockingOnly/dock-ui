@@ -10,17 +10,19 @@
 #   dock_ui_copy_fonts(mygame)                          # Inter in dock-fonts, for non-Windows
 #
 # Game code includes <dock/dock_ui.h>, <dock/dock_settings.h>, <dock/dock_toasts.h>,
-# <dock/dock_achievements.h>.
+# <dock/dock_achievements.h>, <dock/dock_perf.h>, <dock/dock_debug_window.h>.
 
 cmake_minimum_required(VERSION 3.25)
 project(dock_ui LANGUAGES CXX)
 
-# Core: theme, fonts, glass shapes, text and motion helpers, and the settings sheet. Needs only
-# ImGui.
+# Core: theme, fonts, glass shapes, text and motion helpers, the settings sheet, and the
+# performance window with the frame timing it reads. Needs only ImGui.
 add_library(dock_ui INTERFACE)
 target_sources(dock_ui INTERFACE
     ${CMAKE_CURRENT_SOURCE_DIR}/src/core/dock_ui.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/core/dock_settings.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/core/dock_perf.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/core/dock_debug_window.cpp
 )
 target_include_directories(dock_ui INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_compile_features(dock_ui INTERFACE cxx_std_20)
@@ -32,6 +34,7 @@ target_sources(dock_ui_rex INTERFACE
     ${CMAKE_CURRENT_SOURCE_DIR}/src/rex/dock_toasts.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/rex/dock_achievements.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/rex/dock_app.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/rex/dock_performance.cpp
 )
 target_link_libraries(dock_ui_rex INTERFACE dock_ui)
 

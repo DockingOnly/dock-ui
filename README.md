@@ -12,8 +12,8 @@ ones get it back-ported (see [ROADMAP.md](ROADMAP.md)).
 
 | Layer | Path | Needs | Gives you |
 |---|---|---|---|
-| Core | `include/dock/dock_ui.h`, `dock_settings.h`, `src/core` | ImGui | Theme, fonts, glass card/chip, ring, badges, key caps, easing and spring; the in-game PC settings sheet |
-| ReX | `include/dock/dock_app.h`, `dock_toasts.h`, `dock_achievements.h`, `src/rex` | ReXGlue SDK | One-step setup (`dock::App`), stacked toasts, achievement unlock toasts, the achievements panel with controller support |
+| Core | `include/dock/dock_ui.h`, `dock_settings.h`, `dock_perf.h`, `dock_debug_window.h`, `src/core` | ImGui | Theme, fonts, glass card/chip, ring, badges, key caps, easing and spring; the in-game PC settings sheet; the performance window and the frame timing behind it |
+| ReX | `include/dock/dock_app.h`, `dock_toasts.h`, `dock_achievements.h`, `src/rex` | ReXGlue SDK | One-step setup (`dock::App`), stacked toasts, achievement unlock toasts, the achievements panel with controller support, the performance window on F9 |
 | WPF | `wpf/Dock.Wpf` (library) | .NET 8 WPF | Launcher glass cards, buttons and type matching the in-game glass, live accent switch, real backdrop blur, the achievements page and toasts |
 
 The design language is written down in [docs/STYLE.md](docs/STYLE.md). Every layer follows it.
@@ -34,7 +34,8 @@ dock_ui_copy_fonts(mygame)   # Inter, for builds outside Windows
 
 Then derive the game's app from `dock::App` instead of `rex::ReXApp` and pass the theme. That
 is the whole setup: fonts, toasts, achievement unlock toasts, the achievements panel (mouse,
-keyboard and controller) and shutdown.
+keyboard and controller), the performance window (F9) and shutdown. The performance window
+also needs one line in the game's swap hook (see [Performance window](#performance-window)).
 
 ```cpp
 #include "dock/dock_app.h"
@@ -66,7 +67,8 @@ void OnPostSetup() override {
 
 `AppOptions` (the last constructor argument) turns the panel or unlock toasts off, holds toasts
 until the first frame (`ready`), and names a fonts folder the game ships (`font_dir`). The game
-also gets `ToggleAchievements()` (for a menu item), `RunOnUiThread()` and `SetDockTheme()`.
+also gets `ToggleAchievements()` and `TogglePerformance()` (for menu items), `RunOnUiThread()` and
+`SetDockTheme()`.
 
 A game that can't change its base class can call the pieces itself (`dock::SetupToasts`,
 `dock::ShowAchievement`, `dock::AchievementsPanel`, ...): `src/rex/dock_app.cpp` is the recipe.
@@ -166,6 +168,48 @@ For tests, `sheet.Send(dock::SheetInput::kDown)` presses a key as a controller w
 NHL Legacy's F1 menu (`src/nhllegacy_menu.cpp` in nhl-legacy-recomp) is where it started; its
 rows map SDK 0.13 settings (`rex::SettingsRegistry`) to choices, a choice setting one or more
 settings at once.
+
+### Performance window
+
+A glass card in a corner of the screen for checking how a game runs. It shows:
+
+- the frame rate and frame time, large;
+- a graph of the last 240 frame times, with a guide at the target. Bars turn gold as frames run
+  late, and frames that miss are fully gold;
+- the frame time range, the 1% low, jitter (the standard deviation of frame times) and pacing
+  against the target: on time (within 2 ms), early, late and missed (1.5 frames or more);
+- input latency, measured: from the first input read after a frame starts to that frame's
+  swap (or to its present, where the host reports presents);
+- with frame generation on, its name, multiplier and the rate on screen.
+
+The figures change four times a second so they can be read; the graph moves every frame. When
+no frame has come for half a second it says Paused and dims the rate. The window never takes
+the mouse or the keyboard.
+
+`dock::App` gives it to every ReX game on `bind_performance` (F9), and counts the game's input
+reads for it. The game adds one line where it hands each frame to the GPU (its D3D swap hook,
+the function that calls VdSwap), and can say its target:
+
+```cpp
+dock::perf::FrameSwapped();
+dock::perf::SetTargetFps(1000.0 / FramePeriodMs());  // when it changes; optional
+```
+
+`AppOptions::performance` picks the corner, the history and lines of the game's own (resolution,
+say: `extra_rows`); `performance_window = false` turns it off. The SDK's F3 overlay shows the same
+frame rate unless the game gives it its own (`SetGuestFrameStats`).
+
+**Frame generation.** No ReXGlue SDK has it yet (up to 0.14), so the row stays hidden until a
+host reports it: `dock::perf::SetFrameGen({.active = true, .name = "FSR 3", .multiplier = 2})`.
+A host with its own present hook can also call `dock::perf::FramePresented()` for every frame it
+shows, generated ones included; the window then shows the measured rate on screen, and latency
+runs to the present. Frame generation outside the game (a driver's, or Lossless Scaling) can't
+be seen from inside it.
+
+**Other hosts.** `dock_perf.h` and `dock_debug_window.h` are core: any ImGui host feeds
+`dock::perf` the same way and draws a `dock::DebugWindow` from its overlay
+(`if (!window.Draw(io)) { /* faded out */ }`), calling `dock::perf::InputRead()` where it reads
+input.
 
 ## Adding it to a launcher
 
