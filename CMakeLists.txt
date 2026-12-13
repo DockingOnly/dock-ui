@@ -10,7 +10,7 @@
 #   dock_ui_copy_fonts(mygame)                          # Inter in dock-fonts, for non-Windows
 #
 # Game code includes <dock/dock_ui.h>, <dock/dock_settings.h>, <dock/dock_toasts.h>,
-# <dock/dock_achievements.h>, <dock/dock_perf.h>, <dock/dock_debug_window.h>.
+# <dock/dock_achievements.h>, <dock/dock_perf.h>, <dock/dock_debug_window.h>, <dock/dock_performance.h>.
 
 cmake_minimum_required(VERSION 3.25)
 project(dock_ui LANGUAGES CXX)

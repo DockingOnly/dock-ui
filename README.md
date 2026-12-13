@@ -13,7 +13,7 @@ ones get it back-ported (see [ROADMAP.md](ROADMAP.md)).
 | Layer | Path | Needs | Gives you |
 |---|---|---|---|
 | Core | `include/dock/dock_ui.h`, `dock_settings.h`, `dock_perf.h`, `dock_debug_window.h`, `src/core` | ImGui | Theme, fonts, glass card/chip, ring, badges, key caps, easing and spring; the in-game PC settings sheet; the performance overlay (frame counter and window) and the frame timing behind it |
-| ReX | `include/dock/dock_app.h`, `dock_toasts.h`, `dock_achievements.h`, `src/rex` | ReXGlue SDK | One-step setup (`dock::App`), stacked toasts, achievement unlock toasts, the achievements panel with controller support, the performance overlay on F9 |
+| ReX | `include/dock/dock_app.h`, `dock_toasts.h`, `dock_achievements.h`, `dock_performance.h`, `src/rex` | ReXGlue SDK | One-step setup (`dock::App`), stacked toasts, achievement unlock toasts, the achievements panel with controller support, the performance overlay on F9 |
 | WPF | `wpf/Dock.Wpf` (library) | .NET 8 WPF | Launcher glass cards, buttons and type matching the in-game glass, live accent switch, real backdrop blur, the achievements page and toasts |
 
 The design language is written down in [docs/STYLE.md](docs/STYLE.md). Every layer follows it.
@@ -202,6 +202,10 @@ the function that calls VdSwap), and can say its target:
 dock::perf::FrameSwapped();
 dock::perf::SetTargetFps(1000.0 / FramePeriodMs());  // when it changes; optional
 ```
+
+A game that wires the pieces by hand calls `dock::SetupPerformanceOverlay` from `OnPostSetup` and
+`dock::ShutdownPerformanceOverlay` from `OnShutdown` (`<dock/dock_performance.h>`), and
+`dock::perf::InputRead()` from its input system's active callback if it sets one.
 
 `AppOptions::performance` picks the corner, the history and lines of the game's own (resolution,
 say: `extra_rows`); `performance_window = false` turns it off. The SDK's F3 overlay shows the same

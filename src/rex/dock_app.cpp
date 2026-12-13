@@ -15,9 +15,8 @@
 
 #include <dock/dock_achievements.h>
 #include <dock/dock_perf.h>
+#include <dock/dock_performance.h>
 #include <dock/dock_toasts.h>
-
-#include "dock_performance.h"
 
 namespace dock {
 
@@ -48,16 +47,10 @@ void App::OnPostSetup() {
   }
 
   if (options_.performance_window && imgui_drawer()) {
-    const std::string key =
-        options_.performance.toggle_key.empty() ? "F9" : options_.performance.toggle_key;
     SetupPerformanceOverlay(
         imgui_drawer(), immediate_drawer(),
         [this](std::function<void()> work) { RunOnUiThread(std::move(work)); },
-        options_.performance, [] { return rex::cvar::GetFlagByName("bind_performance"); });
-    rex::ui::RegisterBind("bind_performance", key,
-                          "Cycle the performance overlay: frame counter, then the window with "
-                          "frame times and latency, then off",
-                          [] { CyclePerformanceOverlay(); });
+        options_.performance);
   }
   // The SDK's F3 overlay shows the same frame rate, unless the game gives it its own.
   SetGuestFrameStats([] {

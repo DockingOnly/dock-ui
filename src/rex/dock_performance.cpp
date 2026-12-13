@@ -2,7 +2,7 @@
 // an ImGui dialog that exists only while something shows, so the presenter doesn't draw an
 // empty UI layer every frame. dock::App cycles it with bind_performance (F9). See dock_app.h.
 
-#include "dock_performance.h"
+#include <dock/dock_performance.h>
 
 #include <memory>
 #include <utility>
@@ -10,6 +10,7 @@
 #include <imgui.h>
 #include <rex/cvar.h>
 #include <rex/ui/imgui_dialog.h>
+#include <rex/ui/keybinds.h>
 
 #include <dock/dock_debug_window.h>
 
@@ -27,7 +28,6 @@ rex::ui::ImGuiDrawer* g_drawer = nullptr;
 rex::ui::ImmediateDrawer* g_immediate = nullptr;
 std::function<void(std::function<void()>)> g_ui_thread;
 DebugWindowOptions g_options;
-std::function<std::string()> g_key;
 std::unique_ptr<DebugWindow> g_window;  // UI thread
 bool g_drop_queued = false;             // UI thread
 
@@ -68,12 +68,16 @@ void QueueDrop() {
 
 void SetupPerformanceOverlay(rex::ui::ImGuiDrawer* drawer, rex::ui::ImmediateDrawer* immediate,
                              std::function<void(std::function<void()>)> ui_thread,
-                             DebugWindowOptions options, std::function<std::string()> key) {
+                             DebugWindowOptions options) {
   g_drawer = drawer;
   g_immediate = immediate;
   g_ui_thread = std::move(ui_thread);
   g_options = std::move(options);
-  g_key = std::move(key);
+  const std::string key = g_options.toggle_key.empty() ? "F9" : g_options.toggle_key;
+  rex::ui::RegisterBind("bind_performance", key,
+                        "Cycle the performance overlay: frame counter, then the window with frame "
+                        "times and latency, then off",
+                        [] { CyclePerformanceOverlay(); });
   const int32_t at_launch = REXCVAR_GET(performance_overlay);
   if (at_launch == 1) {
     SetPerformanceOverlay(DebugMode::kCounter);
@@ -91,8 +95,9 @@ void SetPerformanceOverlay(DebugMode mode) {
       return;
     }
     DebugWindowOptions options = g_options;
-    if (g_key && !options.toggle_key.empty()) {
-      options.toggle_key = g_key();
+    if (!options.toggle_key.empty()) {
+      // The key as it is bound now, for the footer.
+      options.toggle_key = rex::cvar::GetFlagByName("bind_performance");
     }
     g_window = std::make_unique<DebugWindow>(std::move(options));
   }
