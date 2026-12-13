@@ -97,6 +97,8 @@ Key prompts are written `{F7}` in text and drawn as glass key caps.
   scroll with a thin thumb; the sheet's top stays put and its height glides to the section.
   A risky display change shows "Keep? 14" on its row and a gold "Keep this setting?" footer
   with Put back and Keep (accent glass). Changes waiting for a restart say "Restart to apply"
-  in gold on their row, and the subtitle turns gold to count them.
+  in gold on their row, and the subtitle turns gold to count them (with a "Restart now" link
+  when the host can restart). Right after such a change the footer asks "Restart now to apply
+  this change?" with Later and Restart now (accent glass), like the keep prompt.
 - **Status card**: small capsule card (for example the FPS counter), Title value + captions.
 - **Paused card**: dimmed backdrop + tinted card with a caption, a Display title and a body line.

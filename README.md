@@ -151,7 +151,10 @@ A row can also be:
   settings. While it asks, nothing else can change.
 - `next_start`: applies at the next launch. Marked "Next start"; once the value differs from
   the one the game started with it says "Restart to apply", and the subtitle counts the changes
-  waiting for a restart. Changing it back clears it.
+  waiting for a restart. Changing it back clears it. With `SettingsSheetOptions::restart`
+  set, such a change also asks "Restart now to apply this change?" in the footer: A / Enter
+  restarts, B / Esc (or moving to another row) is Later, and the subtitle stays a "Restart now"
+  link while changes wait.
 - `locked`: a callback, true while the command line holds the value (shown dimmed as "Set at
   launch").
 `current` returns -1 when the value is none of the choices ("Custom"). Left and right stop at
