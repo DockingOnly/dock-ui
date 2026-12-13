@@ -14,6 +14,10 @@ param(
   [switch]$Quiet
 )
 $ErrorActionPreference = 'Stop'
+# Run from a git hook, GIT_DIR and friends point at this repo; every git call below names its own.
+foreach ($v in 'GIT_DIR','GIT_INDEX_FILE','GIT_WORK_TREE','GIT_PREFIX','GIT_OBJECT_DIRECTORY','GIT_COMMON_DIR') {
+  Remove-Item "Env:$v" -ErrorAction SilentlyContinue
+}
 $dock = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 
 function Say($text, $color = 'Gray') { if (-not $Quiet -or $color -eq 'Yellow') { Write-Host $text -ForegroundColor $color } }

@@ -2,3 +2,4 @@
 *.otf binary
 *.png binary
 *.patch -text
+tools/hooks/* text eol=lf

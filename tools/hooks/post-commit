@@ -3,5 +3,7 @@
 # Turn on once per clone: git config core.hooksPath tools/hooks
 [ "$(git branch --show-current)" = "main" ] || exit 0
 root="$(git rev-parse --show-toplevel)"
+# A hook runs with GIT_DIR and friends set to this repo; the games need their own.
+unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE GIT_PREFIX GIT_OBJECT_DIRECTORY GIT_COMMON_DIR
 if command -v pwsh >/dev/null 2>&1; then ps=pwsh; else ps=powershell; fi
 "$ps" -NoProfile -ExecutionPolicy Bypass -File "$root/tools/sync-games.ps1" -Quiet || true
