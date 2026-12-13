@@ -6,11 +6,13 @@
 #
 #   add_subdirectory(thirdparty/dock-ui)
 #   target_link_libraries(mygame PRIVATE dock_ui_rex)   # ReX games: toasts + achievements panel
+#   target_link_libraries(mygame PRIVATE dock_ui_rex13) # ReX SDK 0.13 games: performance overlay
 #   target_link_libraries(mygame PRIVATE dock_ui)       # any ImGui host: drawing kit + settings sheet
 #   dock_ui_copy_fonts(mygame)                          # Inter in dock-fonts, for non-Windows
 #
 # Game code includes <dock/dock_ui.h>, <dock/dock_settings.h>, <dock/dock_toasts.h>,
-# <dock/dock_achievements.h>, <dock/dock_perf.h>, <dock/dock_debug_window.h>, <dock/dock_performance.h>.
+# <dock/dock_achievements.h>, <dock/dock_perf.h>, <dock/dock_debug_window.h>, <dock/dock_performance.h>,
+# <dock/rex13/dock_performance.h>.
 
 cmake_minimum_required(VERSION 3.25)
 project(dock_ui LANGUAGES CXX)
@@ -37,6 +39,14 @@ target_sources(dock_ui_rex INTERFACE
     ${CMAKE_CURRENT_SOURCE_DIR}/src/rex/dock_performance.cpp
 )
 target_link_libraries(dock_ui_rex INTERFACE dock_ui)
+
+# ReX layer for SDK 0.13 (rex::app::TitleApp, IUISystem): the performance overlay on a key.
+# Games on 0.13 link this instead of dock_ui_rex, whose pieces need SDK 0.10.
+add_library(dock_ui_rex13 INTERFACE)
+target_sources(dock_ui_rex13 INTERFACE
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/rex13/dock_performance.cpp
+)
+target_link_libraries(dock_ui_rex13 INTERFACE dock_ui)
 
 # Dock UI's bundled font (Inter, SIL Open Font License; fonts/OFL.txt). Copies it into a
 # dock-fonts folder next to the game's executable, where AddFonts looks for it. On Windows

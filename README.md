@@ -14,6 +14,7 @@ ones get it back-ported (see [ROADMAP.md](ROADMAP.md)).
 |---|---|---|---|
 | Core | `include/dock/dock_ui.h`, `dock_settings.h`, `dock_perf.h`, `dock_debug_window.h`, `src/core` | ImGui | Theme, fonts, glass card/chip, ring, badges, key caps, easing and spring; the in-game PC settings sheet; the performance overlay (frame counter and window) and the frame timing behind it |
 | ReX | `include/dock/dock_app.h`, `dock_toasts.h`, `dock_achievements.h`, `dock_performance.h`, `src/rex` | ReXGlue SDK | One-step setup (`dock::App`), stacked toasts, achievement unlock toasts, the achievements panel with controller support, the performance overlay on F9 |
+| ReX 0.13 | `include/dock/rex13/dock_performance.h`, `src/rex13` | ReXGlue SDK 0.13 | The performance overlay on F9, as an SDK 0.13 overlay |
 | WPF | `wpf/Dock.Wpf` (library) | .NET 8 WPF | Launcher glass cards, buttons and type matching the in-game glass, live accent switch, real backdrop blur, the achievements page and toasts |
 
 The design language is written down in [docs/STYLE.md](docs/STYLE.md). Every layer follows it.
@@ -210,6 +211,26 @@ A game that wires the pieces by hand calls `dock::SetupPerformanceOverlay` from 
 `AppOptions::performance` picks the corner, the history and lines of the game's own (resolution,
 say: `extra_rows`); `performance_window = false` turns it off. The SDK's F3 overlay shows the same
 frame rate unless the game gives it its own (`SetGuestFrameStats`).
+
+**SDK 0.13 games** (`rex::app::TitleApp`, like NHL Legacy) link `dock_ui_rex13` and install it
+on their UI system, which then owns the key as the overlay setting `ui.bind.performance`:
+
+```cpp
+#include <dock/rex13/dock_performance.h>
+
+dock::rex13::InstallPerformanceOverlay(ui, {
+    .window = {.extra_rows = [](auto& rows) { /* the game's own lines */ }},
+    .initial = static_cast<dock::DebugMode>(settings.performance_overlay.Get()),
+    .on_change = [](dock::DebugMode mode) { /* keep it in the game's setting */ },
+});
+// a menu row: ui.PostTask([mode] { dock::rex13::SetPerformanceOverlay(mode); });
+// at shutdown, before the UI system goes: dock::rex13::UninstallPerformanceOverlay();
+```
+
+The game keeps the setting itself (SDK 0.13 settings belong to the game), and adds
+`dock::perf::FrameSwapped()` to its swap hook as above. SDK 0.13 has no call when the game reads
+its pads, so latency shows only if the game calls `dock::perf::InputRead()` from a pad-read hook
+of its own. With the overlay blur patch (`REX_UI_HAS_BACKDROP_BLUR`) the glass is frosted.
 
 **Frame generation.** No ReXGlue SDK has it yet (up to 0.14), so the row stays hidden until a
 host reports it: `dock::perf::SetFrameGen({.active = true, .name = "FSR 3", .multiplier = 2})`.
