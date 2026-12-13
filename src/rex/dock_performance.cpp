@@ -1,6 +1,6 @@
-// Dock UI performance window for ReX games: dock::DebugWindow in an ImGui dialog that exists
-// only while the window shows, so the presenter doesn't draw an empty UI layer every frame.
-// dock::App toggles it with bind_performance (F9). See dock_app.h.
+// Dock UI performance overlay for ReX games: dock::DebugWindow (the counter and the window) in
+// an ImGui dialog that exists only while something shows, so the presenter doesn't draw an
+// empty UI layer every frame. dock::App cycles it with bind_performance (F9). See dock_app.h.
 
 #include "dock_performance.h"
 
@@ -8,11 +8,17 @@
 #include <utility>
 
 #include <imgui.h>
+#include <rex/cvar.h>
 #include <rex/ui/imgui_dialog.h>
 
 #include <dock/dock_debug_window.h>
 
 #include "dock_backdrop.h"
+
+REXCVAR_DEFINE_INT32(performance_overlay, 0, "Dock UI",
+                     "The performance overlay at launch: 0 off, 1 the frame counter, 2 the window "
+                     "with the frame time graph, pacing and input latency (bind_performance cycles "
+                     "them)");
 
 namespace dock {
 namespace {
@@ -52,45 +58,63 @@ void QueueDrop() {
     g_drop_queued = false;
     if (!g_window || !g_window->IsOpen()) {
       g_dialog.reset();
+      // Built afresh next time, so its footer shows the key as it is bound then.
+      g_window.reset();
     }
   });
 }
 
 }  // namespace
 
-void SetupPerformanceWindow(rex::ui::ImGuiDrawer* drawer, rex::ui::ImmediateDrawer* immediate,
-                            std::function<void(std::function<void()>)> ui_thread,
-                            DebugWindowOptions options, std::function<std::string()> key) {
+void SetupPerformanceOverlay(rex::ui::ImGuiDrawer* drawer, rex::ui::ImmediateDrawer* immediate,
+                             std::function<void(std::function<void()>)> ui_thread,
+                             DebugWindowOptions options, std::function<std::string()> key) {
   g_drawer = drawer;
   g_immediate = immediate;
   g_ui_thread = std::move(ui_thread);
   g_options = std::move(options);
   g_key = std::move(key);
+  const int32_t at_launch = REXCVAR_GET(performance_overlay);
+  if (at_launch == 1) {
+    SetPerformanceOverlay(DebugMode::kCounter);
+  } else if (at_launch >= 2) {
+    SetPerformanceOverlay(DebugMode::kWindow);
+  }
 }
 
-void TogglePerformanceWindow() {
+void SetPerformanceOverlay(DebugMode mode) {
   if (!g_drawer) {
     return;
   }
-  if (!g_window || !g_window->IsOpen()) {
-    // A fresh window each time, so the footer shows the key as it is bound now.
+  if (!g_window) {
+    if (mode == DebugMode::kHidden) {
+      return;
+    }
     DebugWindowOptions options = g_options;
     if (g_key && !options.toggle_key.empty()) {
       options.toggle_key = g_key();
     }
     g_window = std::make_unique<DebugWindow>(std::move(options));
-    g_window->Open();
-  } else {
-    g_window->Toggle();
   }
-  if (!g_dialog) {
+  g_window->SetMode(mode);
+  // Kept in the setting, so the game's config remembers it whenever the config is saved.
+  const int value = mode == DebugMode::kCounter ? 1 : mode == DebugMode::kWindow ? 2 : 0;
+  rex::cvar::SetFlagByName("performance_overlay", std::to_string(value));
+  if (mode != DebugMode::kHidden && !g_dialog) {
     g_dialog = std::make_unique<PerformanceDialog>(g_drawer);
   }
 }
 
-bool PerformanceWindowOpen() { return g_window && g_window->IsOpen(); }
+void CyclePerformanceOverlay() {
+  const DebugMode now = g_window ? g_window->mode() : DebugMode::kHidden;
+  SetPerformanceOverlay(now == DebugMode::kHidden    ? DebugMode::kCounter
+                        : now == DebugMode::kCounter ? DebugMode::kWindow
+                                                     : DebugMode::kHidden);
+}
 
-void ShutdownPerformanceWindow() {
+bool PerformanceOverlayOpen() { return g_window && g_window->IsOpen(); }
+
+void ShutdownPerformanceOverlay() {
   g_dialog.reset();
   g_window.reset();
   g_ui_thread = nullptr;

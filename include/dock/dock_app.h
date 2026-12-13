@@ -14,10 +14,10 @@
 //   };
 //
 // That gives the game the Dock UI fonts, toasts (dock::ShowNotice from anywhere), achievement
-// unlock toasts, the achievements panel (with controller support), the performance window
-// (F9) and clean shutdown.
+// unlock toasts, the achievements panel (with controller support), the performance overlay
+// (F9: a frame counter, then a window with frame times and latency) and clean shutdown.
 //
-// The performance window needs one line from the game: dock::perf::FrameSwapped() where it
+// The performance overlay needs one line from the game: dock::perf::FrameSwapped() where it
 // hands each frame to the GPU (its D3D swap hook). Input reads are counted for it here.
 //
 // dock::App overrides the hooks listed below. A game that overrides one of them too must call
@@ -52,8 +52,9 @@ struct AppOptions {
   bool achievement_toasts = true;
   // A fonts folder the game ships (dock::SetFontDirectory), searched before the system's.
   std::filesystem::path font_dir;
-  // The performance window (frame rate, frame time graph, pacing, input latency, frame gen),
-  // on bind_performance (F9 by default). It reads dock::perf: see dock_perf.h.
+  // The performance overlay on bind_performance (F9 by default), which cycles a frame counter,
+  // a window (frame time graph, pacing, input latency, frame gen) and off. The
+  // performance_overlay setting picks what shows at launch. It reads dock::perf: dock_perf.h.
   bool performance_window = true;
   // Its corner, history, extra rows and so on. toggle_key is the bind's default key.
   DebugWindowOptions performance;
@@ -66,14 +67,14 @@ class App : public rex::ReXApp {
 
   // --- Hooks Dock UI uses (call these first if the game overrides them) --------------------
 
-  // Toasts, the performance window's key, input reads for its latency, and keeping the
+  // Toasts, the performance overlay's key, input reads for its latency, and keeping the
   // controller readable while the panel is open.
   void OnPostSetup() override;
   // Routes achievement unlocks to Dock UI toasts.
   void OnPreLaunchModule() override;
   // The theme and Dock UI's fonts (runs again when the UI scale changes).
   void OnConfigureFonts(ImFontAtlas* atlas) override;
-  // Drops the toasts and the performance window before the drawers go.
+  // Drops the toasts and the performance overlay before the drawers go.
   void OnShutdown() override;
   std::unique_ptr<rex::ui::ImGuiDialog> CreateAchievementsOverlay() override;
   std::unique_ptr<rex::ui::AchievementNotificationDialog> CreateAchievementNotificationDialog()
@@ -84,8 +85,10 @@ class App : public rex::ReXApp {
   // Opens the achievements panel, or closes it if open (from a game menu item, say). Safe
   // from any thread.
   void ToggleAchievements();
-  // Shows or hides the performance window. Safe from any thread.
-  void TogglePerformance();
+  // The performance overlay: what its key does (counter, window, off), or a mode of its own.
+  // Safe from any thread.
+  void CyclePerformance();
+  void SetPerformance(DebugMode mode);
   // Runs `work` on the UI thread on its next turn. Safe from any thread.
   void RunOnUiThread(std::function<void()> work);
   // Changes the theme (an accent per game mode, say). Call on the UI thread.

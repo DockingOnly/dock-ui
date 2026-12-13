@@ -30,9 +30,10 @@
 - [ ] Settings rows for the ReX layer's SDK: a `dock::App` option that opens the sheet with the
       SDK's common video/audio/controller settings, so a game gets a menu with no code
 - [ ] Key rebinding rows (press a key to bind) in the sheet
-- [x] A performance window (`dock::DebugWindow`, `dock::perf`; F9 on `dock::App`): frame rate,
-      frame time graph, lows, jitter, pacing, measured input latency, frame generation rate
-      (Dec 13 2026). Each game adds `dock::perf::FrameSwapped()` to its swap hook
+- [x] A performance overlay (`dock::DebugWindow`, `dock::perf`; F9 on `dock::App` cycles a frame
+      counter, a window and off): frame rate, frame time graph, lows, jitter, pacing, measured
+      input latency, frame generation rate (Dec 13 2026). Each game adds
+      `dock::perf::FrameSwapped()` to its swap hook
 - [ ] Frame generation in the SDK, so the window's frame gen row has something to report
 - [x] Real backdrop blur in launchers (`wpf/Dock.Wpf/DockGlass.cs`)
 - [x] Real backdrop blur in game, via an SDK render pass (`patches/rexglue/0031`, D3D12;

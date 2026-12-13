@@ -58,9 +58,10 @@ float GraphTop(const perf::Snapshot& snap) {
 
 struct DebugWindow::State {
   DebugWindowOptions o;
-  bool open = false;
-  float opened_at = -1.0f;
-  float closed_at = -1.0f;
+  DebugMode mode = DebugMode::kHidden;
+  // How far each is shown, 0-1, moving toward 1 for the mode shown and 0 for the others.
+  float counter_in = 0.0f;
+  float window_in = 0.0f;
   float s = 1.0f;  // pixels per unit this frame
   const Clock::time_point epoch = Clock::now();
 
@@ -253,6 +254,92 @@ struct DebugWindow::State {
     }
   }
 
+  // The counter: a capsule with the frame rate, the frame time and, with frame generation, the
+  // rate on screen. Gold when the game runs under its target; "Paused" when no frames come.
+  void DrawCounter(ImDrawList* dl, ImGuiIO& io, float alpha) {
+    const Theme& t = GetTheme();
+    const perf::Snapshot& p = shown;
+    const bool none = p.frame_ms.empty();
+    const bool slow = !none && p.target_fps > 0.0 && p.fps < p.target_fps * 0.9;
+    const float stale = Idle() ? 0.45f : 1.0f;
+
+    const std::string fps = none ? "\xE2\x80\x93" : Format("%.0f", p.fps);
+    const std::string ms = none ? std::string() : Format("%.1f ms", p.frame_ms_avg);
+    std::string tag;
+    ImVec4 tag_color = AccentText(t.accent);
+    if (Idle()) {
+      tag = "Paused";
+      tag_color = t.reward;
+    } else if (HasFrameGen()) {
+      tag = Format("FG %.0f", p.frame_gen_fps);
+    }
+
+    const float gap = U(8.0f);
+    const ImVec2 fps_size = MeasureText(Font::kTitle, fps);
+    float w = U(16.0f) + fps_size.x + U(4.0f) + CaptionWidth("FPS");
+    if (!ms.empty()) w += gap + U(1.0f) + gap + MeasureText(Font::kBody, ms).x;
+    if (!tag.empty()) w += gap + U(1.0f) + gap + CaptionWidth(tag);
+    w += U(16.0f);
+    const float h = U(38.0f);
+
+    const float margin = U(kMargin);
+    const bool right_side = o.corner == Corner::kTopRight || o.corner == Corner::kBottomRight;
+    const bool bottom = o.corner == Corner::kBottomLeft || o.corner == Corner::kBottomRight;
+    const float slide = (1.0f - alpha) * U(6.0f) * (bottom ? 1.0f : -1.0f);
+    const ImVec2 min(std::round(right_side ? io.DisplaySize.x - margin - w : margin),
+                     std::round((bottom ? io.DisplaySize.y - margin - h : margin) + slide));
+    const ImVec2 max(min.x + w, min.y + h);
+    DrawCard(dl, min, max, alpha, slow ? t.reward : ImVec4(0, 0, 0, 0), h * 0.5f);
+
+    float x = min.x + U(16.0f);
+    const float mid = min.y + h * 0.5f;
+    const auto divider = [&] {
+      x += gap;
+      dl->AddLine(ImVec2(std::round(x), mid - U(8.0f)), ImVec2(std::round(x), mid + U(8.0f)),
+                  Col(t.hairline, alpha * 1.5f), std::max(1.0f, s));
+      x += U(1.0f) + gap;
+    };
+    DrawLabel(dl, Font::kTitle, ImVec2(x, mid - fps_size.y * 0.5f - U(1.0f)),
+              Col(slow ? t.reward : t.text, alpha * stale), fps);
+    x += fps_size.x + U(4.0f);
+    const float cap_y = mid - FontSize(Font::kCaption) * 0.5f;
+    DrawCaption(dl, ImVec2(x, cap_y), Col(t.text_dim, alpha), "FPS");
+    x += CaptionWidth("FPS");
+    if (!ms.empty()) {
+      divider();
+      const ImVec2 size = MeasureText(Font::kBody, ms);
+      DrawLabel(dl, Font::kBody, ImVec2(x, mid - size.y * 0.5f - U(1.0f)), Col(t.text_dim, alpha * stale), ms);
+      x += size.x;
+    }
+    if (!tag.empty()) {
+      divider();
+      DrawCaption(dl, ImVec2(x, cap_y), Col(tag_color, alpha), tag);
+    }
+  }
+
+  void DrawWindow(ImDrawList* dl, ImGuiIO& io, float alpha, const perf::Snapshot& live) {
+    const auto lines = Lines();
+    const float w = U(o.width);
+    const float h = U(HeightUnits(lines.size()));
+    const float margin = U(kMargin);
+    const bool right_side = o.corner == Corner::kTopRight || o.corner == Corner::kBottomRight;
+    const bool bottom = o.corner == Corner::kBottomLeft || o.corner == Corner::kBottomRight;
+    // Arrives with a short slide from its edge.
+    const float slide = (1.0f - alpha) * U(8.0f) * (bottom ? 1.0f : -1.0f);
+    const ImVec2 min(std::round(right_side ? io.DisplaySize.x - margin - w : margin),
+                     std::round((bottom ? io.DisplaySize.y - margin - h : margin) + slide));
+    const ImVec2 max(min.x + w, min.y + h);
+    const float right = max.x - U(kPad);
+
+    DrawCard(dl, min, max, alpha, ImVec4(0, 0, 0, 0), U(kRound));
+    float y = min.y + U(kPad);
+    DrawHeader(dl, min, right, alpha, y);
+    if (HasFrameGen()) DrawFrameGen(dl, min, right, alpha, y);
+    DrawGraph(dl, min, right, alpha, io.DeltaTime, live, y);
+    DrawRows(dl, min, right, alpha, lines, y);
+    DrawFooter(dl, right, alpha, y);
+  }
+
   void DrawFooter(ImDrawList* dl, float right, float alpha, float& y) {
     if (o.toggle_key.empty()) return;
     y += U(8.0f);
@@ -270,52 +357,46 @@ DebugWindow::DebugWindow(DebugWindowOptions options) : s_(std::make_unique<State
 
 DebugWindow::~DebugWindow() = default;
 
-void DebugWindow::Open() {
+void DebugWindow::SetMode(DebugMode mode) {
   State& st = *s_;
-  if (st.open) return;
-  const float now = st.Now();
-  // Reopening during the fade-out picks up where it was.
-  if (st.closed_at >= 0.0f) {
-    const float out = Clamp01((now - st.closed_at) / kExit);
-    st.opened_at = now - kEnter * (1.0f - out);
-  } else {
-    st.opened_at = now;
+  if (mode != DebugMode::kHidden && !IsOpen()) {
+    st.refreshed_at = -1.0f;  // fresh figures at once
   }
-  st.open = true;
-  st.closed_at = -1.0f;
-  st.refreshed_at = -1.0f;
+  st.mode = mode;
 }
 
-void DebugWindow::Close() {
-  State& st = *s_;
-  if (!st.open) return;
-  st.open = false;
-  st.closed_at = st.Now();
-}
+DebugMode DebugWindow::mode() const { return s_->mode; }
 
-void DebugWindow::Toggle() {
-  if (s_->open) {
-    Close();
-  } else {
-    Open();
+void DebugWindow::Cycle() {
+  switch (s_->mode) {
+    case DebugMode::kHidden: SetMode(DebugMode::kCounter); break;
+    case DebugMode::kCounter: SetMode(DebugMode::kWindow); break;
+    case DebugMode::kWindow: SetMode(DebugMode::kHidden); break;
   }
 }
 
-bool DebugWindow::IsOpen() const { return s_->open || s_->closed_at >= 0.0f; }
+bool DebugWindow::IsOpen() const {
+  return s_->mode != DebugMode::kHidden || s_->counter_in > 0.0f || s_->window_in > 0.0f;
+}
 
 bool DebugWindow::Draw(ImGuiIO& io) {
   State& st = *s_;
-  if (!st.open && st.closed_at < 0.0f) return false;
+  if (!IsOpen()) return false;
   const float now = st.Now();
-  float alpha = Rise(now - st.opened_at, 0.0f, kEnter);
-  if (!st.open) {
-    const float out = EaseInCubic(Clamp01((now - st.closed_at) / kExit));
-    if (out >= 1.0f) {
-      st.closed_at = -1.0f;
-      return false;
-    }
-    alpha *= 1.0f - out;
+
+  // Each part moves toward shown or gone: in over kEnter, out (faster) over kExit.
+  const float dt = std::clamp(io.DeltaTime, 0.0f, 0.1f);
+  const auto step = [&](float& v, bool shown) {
+    v = shown ? std::min(1.0f, v + dt / kEnter) : std::max(0.0f, v - dt / kExit);
+  };
+  step(st.counter_in, st.mode == DebugMode::kCounter);
+  step(st.window_in, st.mode == DebugMode::kWindow);
+  if (st.mode == DebugMode::kHidden && st.counter_in <= 0.0f && st.window_in <= 0.0f) {
+    return false;
   }
+  const auto shown_alpha = [&](float v, bool coming) {
+    return coming ? EaseOutCubic(v) : 1.0f - EaseInCubic(1.0f - v);
+  };
 
   // The graph follows every frame; the figures change a few times a second so they can be read.
   const perf::Snapshot live = perf::Read(st.o.history);
@@ -323,7 +404,7 @@ bool DebugWindow::Draw(ImGuiIO& io) {
     st.refreshed_at = now;
     st.shown = live;
     st.extra.clear();
-    if (st.o.extra_rows) st.o.extra_rows(st.extra);
+    if (st.o.extra_rows && st.mode == DebugMode::kWindow) st.o.extra_rows(st.extra);
   }
   // Pausing shows at once, not at the next refresh.
   st.shown.seconds_idle = live.seconds_idle;
@@ -333,27 +414,13 @@ bool DebugWindow::Draw(ImGuiIO& io) {
   st.s = s;
   ScaleScope scale(s);
 
-  const auto lines = st.Lines();
-  const float w = st.U(st.o.width);
-  const float h = st.U(st.HeightUnits(lines.size()));
-  const float margin = st.U(kMargin);
-  const bool right_side = st.o.corner == Corner::kTopRight || st.o.corner == Corner::kBottomRight;
-  const bool bottom = st.o.corner == Corner::kBottomLeft || st.o.corner == Corner::kBottomRight;
-  // Arrives with a short slide from its edge.
-  const float slide = (1.0f - alpha) * st.U(8.0f) * (bottom ? 1.0f : -1.0f);
-  const ImVec2 min(std::round(right_side ? io.DisplaySize.x - margin - w : margin),
-                   std::round((bottom ? io.DisplaySize.y - margin - h : margin) + slide));
-  const ImVec2 max(min.x + w, min.y + h);
-  const float right = max.x - st.U(kPad);
-
   ImDrawList* dl = ImGui::GetForegroundDrawList();
-  DrawCard(dl, min, max, alpha, ImVec4(0, 0, 0, 0), st.U(kRound));
-  float y = min.y + st.U(kPad);
-  st.DrawHeader(dl, min, right, alpha, y);
-  if (st.HasFrameGen()) st.DrawFrameGen(dl, min, right, alpha, y);
-  st.DrawGraph(dl, min, right, alpha, io.DeltaTime, live, y);
-  st.DrawRows(dl, min, right, alpha, lines, y);
-  st.DrawFooter(dl, right, alpha, y);
+  if (st.counter_in > 0.0f) {
+    st.DrawCounter(dl, io, shown_alpha(st.counter_in, st.mode == DebugMode::kCounter));
+  }
+  if (st.window_in > 0.0f) {
+    st.DrawWindow(dl, io, shown_alpha(st.window_in, st.mode == DebugMode::kWindow), live);
+  }
   return true;
 }
 

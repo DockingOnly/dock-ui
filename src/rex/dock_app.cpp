@@ -50,13 +50,14 @@ void App::OnPostSetup() {
   if (options_.performance_window && imgui_drawer()) {
     const std::string key =
         options_.performance.toggle_key.empty() ? "F9" : options_.performance.toggle_key;
-    SetupPerformanceWindow(
+    SetupPerformanceOverlay(
         imgui_drawer(), immediate_drawer(),
         [this](std::function<void()> work) { RunOnUiThread(std::move(work)); },
         options_.performance, [] { return rex::cvar::GetFlagByName("bind_performance"); });
     rex::ui::RegisterBind("bind_performance", key,
-                          "Show or hide the performance window (frame rate, frame times, latency)",
-                          [] { TogglePerformanceWindow(); });
+                          "Cycle the performance overlay: frame counter, then the window with "
+                          "frame times and latency, then off",
+                          [] { CyclePerformanceOverlay(); });
   }
   // The SDK's F3 overlay shows the same frame rate, unless the game gives it its own.
   SetGuestFrameStats([] {
@@ -81,7 +82,7 @@ void App::OnConfigureFonts(ImFontAtlas* atlas) {
 }
 
 void App::OnShutdown() {
-  ShutdownPerformanceWindow();
+  ShutdownPerformanceOverlay();
   ShutdownAchievementsPanel();
   ShutdownToasts();
 }
@@ -118,8 +119,12 @@ void App::ToggleAchievements() {
   });
 }
 
-void App::TogglePerformance() {
-  RunOnUiThread([] { TogglePerformanceWindow(); });
+void App::CyclePerformance() {
+  RunOnUiThread([] { CyclePerformanceOverlay(); });
+}
+
+void App::SetPerformance(DebugMode mode) {
+  RunOnUiThread([mode] { SetPerformanceOverlay(mode); });
 }
 
 void App::RunOnUiThread(std::function<void()> work) {

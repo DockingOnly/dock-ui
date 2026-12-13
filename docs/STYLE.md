@@ -99,6 +99,10 @@ Key prompts are written `{F7}` in text and drawn as glass key caps.
   with Put back and Keep (accent glass). Changes waiting for a restart say "Restart to apply"
   in gold on their row, and the subtitle turns gold to count them.
 - **Status card**: small capsule card (for example the FPS counter), Title value + captions.
+  The frame counter is one: the rate in Title type with an FPS caption, then hairline-divided
+  the frame time (dim) and a caption (accent "FG 120" for frame generation, gold "Paused").
+  Running under target turns the rate gold and tints the glass with the reward colour. It
+  crossfades with the performance window as the key cycles them.
 - **Performance window**: a card in a corner (top left by default, 24 from the edges, 360
   wide). Accent caption, the frame rate in Display type with a small FPS caption, and the
   frame time in Title type on the right. Frame generation, when on, is an accent-washed chip
