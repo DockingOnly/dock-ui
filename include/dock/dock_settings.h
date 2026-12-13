@@ -69,10 +69,16 @@ struct SettingRow {
 
 // A controller as the host reads it, for hosts that don't give ImGui the pads (ReXGlue SDK
 // 0.13 hides them from ImGui while an overlay shows). Buttons use XInput's bits.
+// Whose button names the hints use: Xbox (A, B, Y, LB, RB), PlayStation (cross, circle,
+// triangle drawn as shapes; L1, R1) or Nintendo (B, A, X, L, R: the Switch's letters for the
+// same places). The buttons are positions either way: kA is the bottom face button.
+enum class PadGlyphs : uint8_t { kXbox, kPlayStation, kNintendo };
+
 struct PadState {
   bool connected = false;
   uint16_t buttons = 0;
   int16_t left_x = 0, left_y = 0;
+  PadGlyphs glyphs = PadGlyphs::kXbox;  // the hints follow the pad last used
 
   static constexpr uint16_t kUp = 0x0001, kDown = 0x0002, kLeft = 0x0004, kRight = 0x0008;
   static constexpr uint16_t kStart = 0x0010, kBack = 0x0020;
@@ -134,6 +140,11 @@ class SettingsSheet {
 
   // The host's controller this frame (see PadState). Not needed when ImGui has the pads.
   void SetPad(const PadState& pad);
+  // Which hints the footer shows until the next input: the controller's (true) or the
+  // keyboard's, and for the controller, in whose names. For the host to call after Open with
+  // what the player used last, so a sheet opened from the controller doesn't start with keyboard
+  // hints. Any later key, mouse move or pad press switches them again.
+  void SetPadHints(bool pad, PadGlyphs glyphs = PadGlyphs::kXbox);
   // A key press from a script, handled at the next Draw as if from a controller.
   void Send(SheetInput input);
   // Shows a line in the footer until the next change (a save that failed, say).

@@ -6,6 +6,7 @@
 #include <dock/dock_settings.h>
 
 #include <algorithm>
+#include <cctype>
 #include <cfloat>
 #include <cmath>
 #include <deque>
@@ -47,6 +48,11 @@ constexpr float kRepeatEvery = 0.08f;
 
 constexpr const char* kUpDown = "\xE2\x86\x91\xE2\x86\x93";
 constexpr const char* kLeftRight = "\xE2\x86\x90\xE2\x86\x92";
+// PlayStation face buttons are drawn, not typed (the fonts have no such glyphs).
+constexpr const char* kPsCross = "ps:cross";
+constexpr const char* kPsCircle = "ps:circle";
+constexpr const char* kPsSquare = "ps:square";
+constexpr const char* kPsTriangle = "ps:triangle";
 
 // A key went down this frame, or is repeating. Read from the raw key state: ImGui's navigation
 // owns the arrows and the D-pad, so IsKeyPressed doesn't report them to a window without nav.
@@ -125,6 +131,7 @@ struct SettingsSheet::State {
   float closed_at = -1.0f;
   bool just_opened = false;
   bool pad_hints = false;
+  PadGlyphs glyphs = PadGlyphs::kXbox;  // of the pad that last pressed something
   std::string status;
   std::deque<SheetInput> sent;
   // The host's pad: what it held last frame (all at first, so a held button doesn't act), and
@@ -437,6 +444,10 @@ struct SettingsSheet::State {
     // Buttons held when the sheet opened act only once let go.
     pad_last &= held;
     const uint16_t down = held & ~pad_last;
+    if (down) {  // any press, mapped or not, shows the controller's hints, in its names
+      pad_hints = true;
+      glyphs = pad.glyphs;
+    }
     constexpr uint16_t kDirs = PadState::kUp | PadState::kDown | PadState::kLeft | PadState::kRight;
     uint16_t fire = down;
     if (held & kDirs) {
@@ -523,6 +534,54 @@ struct SettingsSheet::State {
 
   // Arrow pairs are drawn, not typed: at caption size the font's arrows are too small to read.
   static bool IsArrows(std::string_view key) { return key == kUpDown || key == kLeftRight; }
+  static bool IsShape(std::string_view key) { return key.rfind("ps:", 0) == 0; }
+
+  // The cap for a pad button (one of PadState's bits) in the names of the pad in use.
+  const char* PadCap(uint16_t button) const {
+    switch (glyphs) {
+      case PadGlyphs::kPlayStation:
+        switch (button) {
+          case PadState::kA: return kPsCross;
+          case PadState::kB: return kPsCircle;
+          case PadState::kX: return kPsSquare;
+          case PadState::kY: return kPsTriangle;
+          case PadState::kLB: return "L1";
+          case PadState::kRB: return "R1";
+          default: break;
+        }
+        break;
+      case PadGlyphs::kNintendo:
+        switch (button) {
+          case PadState::kA: return "B";
+          case PadState::kB: return "A";
+          case PadState::kX: return "Y";
+          case PadState::kY: return "X";
+          case PadState::kLB: return "L";
+          case PadState::kRB: return "R";
+          default: break;
+        }
+        break;
+      case PadGlyphs::kXbox:
+        break;
+    }
+    switch (button) {
+      case PadState::kA: return "A";
+      case PadState::kB: return "B";
+      case PadState::kX: return "X";
+      case PadState::kY: return "Y";
+      case PadState::kLB: return "LB";
+      case PadState::kRB: return "RB";
+      default: return "";
+    }
+  }
+  // The same button named in a sentence ("Press Triangle again").
+  std::string PadWord(uint16_t button) const {
+    const std::string cap = PadCap(button);
+    if (!IsShape(cap)) return cap;
+    std::string word = cap.substr(3);
+    word[0] = char(std::toupper(static_cast<unsigned char>(word[0])));
+    return word;
+  }
 
   // A key cap ("A", "ESC", the arrow pairs) on a glass chip; returns its width.
   float Cap(ImDrawList* dl, ImVec2 p, std::string_view key) const {
@@ -543,12 +602,31 @@ struct SettingsSheet::State {
       }
       return cap_w;
     }
+    if (IsShape(key)) {
+      const ImVec2 c(p.x + cap_w * 0.5f, p.y + cap_h * 0.5f);
+      const ImU32 col = Col(text, in);
+      const float r = U(4.6f);
+      const float th = U(1.5f);
+      if (key == kPsCross) {
+        DrawCross(dl, c, r * 1.8f, col, th);
+      } else if (key == kPsCircle) {
+        dl->AddCircle(c, r, col, 20, th);
+      } else if (key == kPsSquare) {
+        dl->AddRect(ImVec2(c.x - r * 0.85f, c.y - r * 0.85f), ImVec2(c.x + r * 0.85f, c.y + r * 0.85f),
+                    col, 0.0f, 0, th);
+      } else {
+        dl->AddTriangle(ImVec2(c.x, c.y - r), ImVec2(c.x + r * 1.05f, c.y + r * 0.75f),
+                        ImVec2(c.x - r * 1.05f, c.y + r * 0.75f), col, th);
+      }
+      return cap_w;
+    }
     const float cw = CaptionWidth(key);
     DrawCaption(dl, ImVec2(p.x + (cap_w - cw) * 0.5f, p.y + U(4.5f)), Col(text, in), key);
     return cap_w;
   }
   float CapWidth(std::string_view key) const {
     if (IsArrows(key)) return U(30.0f);
+    if (IsShape(key)) return U(22.0f);
     return std::max(CaptionWidth(key) + U(12.0f), U(22.0f));
   }
 
@@ -849,8 +927,12 @@ struct SettingsSheet::State {
         }
       }
     }
-    ImGui::PopClipRect();
+    // Both pushes went on this window's draw list. ImGui::PopClipRect sets the window's clip (what
+    // hovering and clicks test against) from what is left on that list, so it goes last: popped
+    // first, it left the list's rect as the window's clip, and nothing drawn after the list (the
+    // footer's Restart now, Later and Restore defaults) could be clicked.
     dl->PopClipRect();
+    ImGui::PopClipRect();
 
     // A thin scroll thumb right of the list when it scrolls.
     if (most > 0.0f) {
@@ -894,8 +976,8 @@ struct SettingsSheet::State {
       const char* text;
       bool keep;
     };
-    const Choice choices[] = {{pad_hints ? "B" : "Esc", no_text, false},
-                              {pad_hints ? "A" : "Enter", yes_text, true}};
+    const Choice choices[] = {{pad_hints ? PadCap(PadState::kB) : "Esc", no_text, false},
+                              {pad_hints ? PadCap(PadState::kA) : "Enter", yes_text, true}};
     float right = max.x - U(kPad);
     for (const Choice& c : choices) {
       const float w = CapWidth(c.cap) + U(6.0f) + MeasureText(Font::kBody, c.text).x + U(28.0f);
@@ -981,8 +1063,9 @@ struct SettingsSheet::State {
       return;
     }
     if (confirming) {
-      const char* ask = pad_hints ? "Press Y again to put every setting back to its default"
-                                  : "Press again to put every setting back to its default";
+      const std::string ask =
+          pad_hints ? "Press " + PadWord(PadState::kY) + " again to put every setting back to its default"
+                    : "Press again to put every setting back to its default";
       Text(dl, Font::kBody, ImVec2(x, cy - lh * 0.5f), t.reward, FitText(Font::kBody, ask, room));
       return;
     }
@@ -991,9 +1074,9 @@ struct SettingsSheet::State {
     std::vector<Hint> hints;
     if (pad_hints) {
       hints = {{{kUpDown}, "Choose"}, {{kLeftRight}, "Change"}};
-      if (HasTabs()) hints.push_back({{"LB", "RB"}, "Section"});
-      hints.push_back({{"B"}, "Close"});
-      if (o.restore_defaults) hints.push_back({{"Y"}, "Defaults"});
+      if (HasTabs()) hints.push_back({{PadCap(PadState::kLB), PadCap(PadState::kRB)}, "Section"});
+      hints.push_back({{PadCap(PadState::kB)}, "Close"});
+      if (o.restore_defaults) hints.push_back({{PadCap(PadState::kY)}, "Defaults"});
     } else {
       hints = {{{kUpDown}, "Choose"}, {{kLeftRight}, "Change"}};
       if (HasTabs()) hints.push_back({{"Tab"}, "Section"});
@@ -1052,6 +1135,10 @@ void SettingsSheet::Open(std::string_view section) {
 void SettingsSheet::Close() { s_->Close(); }
 bool SettingsSheet::closing() const { return s_->closing; }
 void SettingsSheet::SetPad(const PadState& pad) { s_->pad = pad; }
+void SettingsSheet::SetPadHints(bool pad, PadGlyphs glyphs) {
+  s_->pad_hints = pad;
+  s_->glyphs = glyphs;
+}
 void SettingsSheet::Send(SheetInput input) { s_->sent.push_back(input); }
 void SettingsSheet::SetStatus(std::string text) { s_->status = std::move(text); }
 
