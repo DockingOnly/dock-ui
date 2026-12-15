@@ -162,9 +162,8 @@ struct DebugWindow::State {
     const Theme& t = GetTheme();
     const ImVec2 a(min.x + U(kPad), y);
     const ImVec2 b(right, y + U(kChipH));
-    DrawChip(dl, a, b, alpha, 1.4f);
-    // A soft accent wash, so it reads as on.
-    dl->AddRectFilled(a, b, Col(t.accent, alpha * 0.10f), U(kChipH) * 0.5f);
+    // Washed with the accent, so it reads as on.
+    DrawChip(dl, a, b, alpha, 1.4f, -1.0f, ImVec4(t.accent.x, t.accent.y, t.accent.z, 0.10f));
     const perf::FrameGen& fg = shown.frame_gen;
     std::string caption = "Frame gen";
     if (!fg.name.empty()) caption += "  \xC2\xB7  " + fg.name;
@@ -248,7 +247,7 @@ struct DebugWindow::State {
                 Col(l.warn ? t.reward : t.text, alpha), value);
       if (i + 1 < lines.size()) {
         dl->AddLine(ImVec2(min.x + U(kPad), std::round(y + row)), ImVec2(right, std::round(y + row)),
-                    Col(t.hairline, alpha * 0.6f));
+                    Col(t.hairline, alpha * 0.6f), std::max(1.0f, s));
       }
       y += row;
     }
@@ -345,7 +344,7 @@ struct DebugWindow::State {
     y += U(8.0f);
     const std::string line = "{" + o.toggle_key + "} Hide";
     const float w = RichLineWidth(Font::kBody, line);
-    DrawRichLine(dl, Font::kBody, ImVec2(right - w, y), alpha * 0.75f, line);
+    DrawRichLine(dl, Font::kBody, ImVec2(right - w, y), alpha, line, GetTheme().text_dim);
     y += U(26.0f);
   }
 };

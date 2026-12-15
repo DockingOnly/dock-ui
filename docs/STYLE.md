@@ -16,13 +16,19 @@ theme mirrors them. Units are pixels at 1080p.
   rim 1.5 px inside gives the edge thickness.
 - **Lens line**: a 1 px highlight just inside the top edge, brightest left of centre.
 - **Shadow**: a soft shadow offset 7 px down, fading out over 19 px, plus a tight contact
-  shadow. Glass inside glass has no shadow (`depth = 0`).
+  shadow under the bottom edge. Both are drawn only outside the glass: under see-through glass a
+  shadow would show through as a darker, offset copy of the shape. Glass inside glass has no
+  shadow (`depth = 0`).
+- **Scale**: the shadow, the rims and the lens line follow the UI scale (`dock::SetScale`) like
+  the text, so a sheet drawn at 4K looks like the same sheet at 1080p.
 - **Sheet**: a whole panel of text over the game (settings, achievements) is a card with a
   denser body, so text reads over a busy scene, and the accent tints it at half strength
-  (`dock::DrawSheet`). Both sheets use it.
-- **No banding**: every soft gradient (body, rim, shadow, glow, glint, sheen) blends per
-  vertex. Never build one from stacked flat layers, strips or rings: at a few percent each, the
-  steps between them show as contour lines, worst on dark glass.
+  (`dock::DrawSheet`). Both sheets use it. The extra smoke sits under the body, never over it,
+  so a sheet's rim and lens line are as bright as a card's.
+- **No banding**: every soft gradient (body, rim, shadow, glow, glint, sheen, the progress
+  ring's glow) blends per vertex, sampled finely enough that its curve shows no creases. Never
+  build one from stacked flat layers, strips, rings or a wide flat stroke: at a few percent each,
+  the steps between them show as contour lines, worst on dark glass.
 - **Tint**: the accent (or the reward gold) washes about 22% into the body and the rim, and
   pools as a soft glow in the top-left corner.
 - **Rounding**: 22 by default, capped at a capsule. Chips (key caps, rows, tabs) are capsules.
@@ -67,7 +73,10 @@ both; failing all of them, an installed open family, then ImGui's default font.
 | Caption | 11.5 | Semibold, upper-case, tracked |
 | Display | 28 | Bold |
 
-Key prompts are written `{F7}` in text and drawn as glass key caps.
+Key prompts are written `{F7}` in text and drawn as glass key caps: the key's name in tracked
+capitals on a chip 10 taller than a caption, rounded 7, with the arrow pairs drawn as
+chevrons. Every hint uses the same cap (`dock::DrawKeyCap`), so a key looks the same in a
+toast, a panel and the settings sheet.
 Controller prompts are written `{pad:A}` and drawn as the connected controller shows them, in
 the text colour only (no Xbox or PlayStation button colours): face buttons on round chips, with
 the PlayStation shapes drawn as strokes; shoulders, triggers, sticks and menu buttons on capsules
@@ -86,6 +95,12 @@ letter as plain text in a hint; in a sentence use `PadButtonName` ("Press Triang
 
 - **Toast**: top-centre stack. Caption + text, optional reward styling, and a shrinking timer
   line. Achievement unlocks add the icon, a gold ping and a sheen sweep.
+- **Segmented control** (the sheets' tabs): a dim chip track 4 larger than the tabs all round,
+  its edge on the content's padding; the selected tab is a bright chip washed 14% with the
+  accent, gliding between tabs.
+- **Sheets** share their measures: 32 padding, a 58 footer under a hairline, a 28 round close
+  button 30 in from the top-right corner, 20 from the tabs to the list, and a 3 wide scroll thumb
+  of white at 22%.
 - **Achievements panel**: centred glass sheet. Progress ring, gamerscore, All / Unlocked /
   Locked segmented tabs, and rows with icon, badge, points and unlock date. Closes with F7, the
   close button, a click outside, or B / Back on a controller, fading out in 0.2 s. On a pad, LB / RB switch tabs,

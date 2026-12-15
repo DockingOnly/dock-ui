@@ -503,8 +503,9 @@ void DrawCaption(ImDrawList* dl, ImVec2 pos, ImU32 color, std::string_view text)
 
 namespace {
 
-constexpr float kCapPadX = 6.0f;
 constexpr float kCapGap = 6.0f;
+constexpr std::string_view kUpDown = "\xE2\x86\x91\xE2\x86\x93";
+constexpr std::string_view kLeftRight = "\xE2\x86\x90\xE2\x86\x92";
 
 // Calls `text(segment)` and `cap(label)` for the pieces of a line with {KEY} caps.
 template <typename TextFn, typename CapFn>
@@ -525,57 +526,74 @@ void SplitRich(std::string_view line, TextFn text, CapFn cap) {
   }
 }
 
-float CapHeight() { return FontSize(Font::kCaption) + 9.0f * g_scale; }
-
-// {pad:A}: a controller button, drawn as the connected controller shows it (dock_pad.h).
-std::optional<PadButton> PadCap(std::string_view label) {
-  if (label.size() < 5 || label.substr(0, 4) != "pad:") return std::nullopt;
-  return ParsePadButton(label.substr(4));
+// pad:A: a controller button, drawn as the connected controller shows it (dock_pad.h).
+std::optional<PadButton> PadCap(std::string_view key) {
+  if (key.size() < 5 || key.substr(0, 4) != "pad:") return std::nullopt;
+  return ParsePadButton(key.substr(4));
 }
 
-float CapWidth(std::string_view label) {
-  if (const auto pad = PadCap(label)) return PadCapWidth(*pad, CapHeight());
-  return MeasureText(Font::kCaption, label).x + kCapPadX * 2 * g_scale;
+// An open arrowhead at `c` pointing along `dir` (a unit axis), `size` from tip to wings.
+void Chevron(ImDrawList* dl, ImVec2 c, ImVec2 dir, ImU32 color, float size, float thickness) {
+  const ImVec2 side(-dir.y, dir.x);
+  const ImVec2 pts[] = {
+      ImVec2(c.x - dir.x * size * 0.5f + side.x * size, c.y - dir.y * size * 0.5f + side.y * size),
+      ImVec2(c.x + dir.x * size * 0.5f, c.y + dir.y * size * 0.5f),
+      ImVec2(c.x - dir.x * size * 0.5f - side.x * size, c.y - dir.y * size * 0.5f - side.y * size)};
+  dl->AddPolyline(pts, 3, color, ImDrawFlags_None, thickness);
 }
 
 }  // namespace
+
+float KeyCapHeight() { return FontSize(Font::kCaption) + 10.0f * g_scale; }
+
+float KeyCapWidth(std::string_view key) {
+  if (const auto pad = PadCap(key)) return PadCapWidth(*pad, KeyCapHeight());
+  if (key == kUpDown || key == kLeftRight) return 30.0f * g_scale;
+  return std::max(CaptionWidth(key) + 12.0f * g_scale, 22.0f * g_scale);
+}
+
+float DrawKeyCap(ImDrawList* dl, ImVec2 min, std::string_view key, float alpha) {
+  const float h = KeyCapHeight();
+  if (const auto pad = PadCap(key)) return DrawPadCap(dl, min, h, *pad, alpha);
+  const float w = KeyCapWidth(key);
+  DrawChip(dl, min, ImVec2(min.x + w, min.y + h), alpha, 1.4f, 7.0f * g_scale);
+  const ImU32 ink = Col(g_theme.text, alpha);
+  if (key == kUpDown || key == kLeftRight) {
+    const ImVec2 c(min.x + w * 0.5f, min.y + h * 0.5f);
+    const float off = 4.5f * g_scale, size = 3.2f * g_scale, line = 1.5f * g_scale;
+    const bool vertical = key == kUpDown;
+    Chevron(dl, ImVec2(c.x - off, c.y), vertical ? ImVec2(0, -1) : ImVec2(-1, 0), ink, size, line);
+    Chevron(dl, ImVec2(c.x + off, c.y), vertical ? ImVec2(0, 1) : ImVec2(1, 0), ink, size, line);
+    return w;
+  }
+  DrawCaption(dl, ImVec2(min.x + (w - CaptionWidth(key)) * 0.5f, min.y + 4.5f * g_scale), ink, key);
+  return w;
+}
 
 float RichLineWidth(Font font, std::string_view line) {
   float width = 0.0f;
   SplitRich(
       line, [&](std::string_view t) { width += MeasureText(font, t).x; },
-
-      [&](std::string_view k) { width += CapWidth(k) + kCapGap * g_scale; });
+      [&](std::string_view k) { width += KeyCapWidth(k) + kCapGap * g_scale; });
   return width;
 }
 
 void DrawRichLine(ImDrawList* dl, Font font, ImVec2 pos, float alpha, std::string_view line) {
-  const Theme& t = g_theme;
+  DrawRichLine(dl, font, pos, alpha, line, g_theme.text);
+}
+
+void DrawRichLine(ImDrawList* dl, Font font, ImVec2 pos, float alpha, std::string_view line,
+                  const ImVec4& color) {
   const float line_h = FontSize(font) * 1.3f;
+  const float cap_y = std::round(pos.y + (line_h - KeyCapHeight()) * 0.5f - g_scale);
   float x = pos.x;
   SplitRich(
       line,
       [&](std::string_view text) {
-        DrawLabel(dl, font, ImVec2(x, pos.y), Col(t.text, alpha), text);
+        DrawLabel(dl, font, ImVec2(x, pos.y), Col(color, alpha), text);
         x += MeasureText(font, text).x;
       },
-      [&](std::string_view key) {
-        const float w = CapWidth(key);
-        const float h = CapHeight();
-        const ImVec2 a(x, pos.y + (line_h - h) * 0.5f - g_scale);
-        const ImVec2 b(x + w, a.y + h);
-        if (const auto pad = PadCap(key)) {
-          DrawPadCap(dl, a, h, *pad, alpha);
-          x += w + kCapGap * g_scale;
-          return;
-        }
-        // A key cap: a small glass chip.
-        DrawChip(dl, a, b, alpha, 1.4f, 7.0f * g_scale);
-        const ImVec2 size = MeasureText(Font::kCaption, key);
-        DrawLabel(dl, Font::kCaption, ImVec2(a.x + (w - size.x) * 0.5f, a.y + (h - size.y) * 0.5f),
-                 Col(t.text, alpha), key);
-        x += w + kCapGap * g_scale;
-      });
+      [&](std::string_view key) { x += DrawKeyCap(dl, ImVec2(x, cap_y), key, alpha) + kCapGap * g_scale; });
 }
 
 // --- Shapes --------------------------------------------------------------------------------
@@ -870,31 +888,59 @@ void FillRadialInRounded(ImDrawList* dl, ImVec2 center, float radius, ImVec4 col
   }
 }
 
-// A soft shadow: the shape at `color` (its alpha the darkest), fading smoothly to nothing
-// `spread` pixels past its edge.
-void SoftShadow(ImDrawList* dl, ImVec2 min, ImVec2 max, float rounding, float spread, ImVec4 color,
-                float alpha) {
+// A soft shadow cast by a rounded rectangle, drawn only outside it: under see-through glass a
+// shadow would show through the body as a darker, offset copy of the shape. The shadow is the
+// shape moved `offset_y` down and narrowed by `inset_x` a side, at `peak` opacity, fading
+// smoothly to nothing `spread` pixels past its edge.
+//
+// Each outline point casts a ray outward; along it the distance to the moved shape's edge is
+// about d - n.o + |n.x| inset_x, so the fade is sampled at enough steps along every ray that the
+// straight pieces between them can't show as creases (a few steps over a wide fade read as
+// contour lines on dark glass, like stacked layers do).
+void OutsideShadow(ImDrawList* dl, ImVec2 min, ImVec2 max, float rounding, float offset_y,
+                   float inset_x, float spread, float peak, float alpha) {
+  if (spread <= 0.0f || peak * alpha <= 0.0f || max.x - min.x <= 1.0f || max.y - min.y <= 1.0f) {
+    return;
+  }
   static thread_local Outline o;
   BuildOutline(min, max, rounding, 1e9f, o);
   const ImVec2 uv = ImGui::GetFontTexUvWhitePixel();
   const int n = int(o.p.size());
-  constexpr int kRings = 5;
-  auto falloff = [](float t) { return (1.0f - t) * (1.0f - t) * (1.0f + 2.0f * t); };
-  dl->PrimReserve((n - 2) * 3 + kRings * n * 6, (kRings + 1) * n);
+  const int steps = std::clamp(int(spread / 1.5f), 6, 32);
+  // 1 - smoothstep: the fade a blurred edge has, with no crease where it ends.
+  auto falloff = [](float t) {
+    t = Clamp01(t);
+    return (1.0f - t) * (1.0f - t) * (1.0f + 2.0f * t);
+  };
+  const int rings = steps + 2;
+  dl->PrimReserve((rings - 1) * n * 6, rings * n);
   const unsigned int base = dl->_VtxCurrentIdx;
-  for (int k = 0; k <= kRings; ++k) {
-    const float t = float(k) / float(kRings);
-    const ImU32 c = Col(ImVec4(color.x, color.y, color.z, color.w * falloff(t)), alpha);
+  for (int k = 0; k < rings; ++k) {
     for (int i = 0; i < n; ++i) {
-      dl->PrimWriteVtx(ImVec2(o.p[i].x + o.n[i].x * spread * t, o.p[i].y + o.n[i].y * spread * t), uv, c);
+      const ImVec2 nrm = o.n[i];
+      // Where along this ray the moved shape's edge is (negative: still inside it).
+      const float edge = nrm.y * offset_y - std::abs(nrm.x) * inset_x;
+      const float begin = std::max(0.0f, edge);  // the fade starts here (or at the glass)
+      const float end = std::max(begin, edge + spread);
+      // Ring 0 tucks half a pixel under the glass, under its anti-aliased edge, so no light
+      // seam shows between them; ring 1 is at the glass edge, the rest spread over the fade.
+      float d;
+      if (k == 0) {
+        d = -0.5f;
+      } else if (k == 1) {
+        d = 0.0f;
+      } else {
+        const float f = float(k - 1) / float(steps);
+        // Steps closer together where the fade starts, where it changes fastest.
+        d = begin + (end - begin) * f * (0.5f + 0.5f * f);
+        if (k == 2 && begin > 0.0f) d = begin;
+      }
+      const float v = falloff((std::max(d, 0.0f) - edge) / spread);
+      dl->PrimWriteVtx(ImVec2(o.p[i].x + nrm.x * d, o.p[i].y + nrm.y * d), uv,
+                       Col(ImVec4(0, 0, 0, peak * v), alpha));
     }
   }
-  for (int i = 1; i + 1 < n; ++i) {
-    dl->PrimWriteIdx(ImDrawIdx(base));
-    dl->PrimWriteIdx(ImDrawIdx(base + i));
-    dl->PrimWriteIdx(ImDrawIdx(base + i + 1));
-  }
-  for (int k = 0; k < kRings; ++k) {
+  for (int k = 0; k + 1 < rings; ++k) {
     WriteRingStrip(dl, base + unsigned(k * n), base + unsigned((k + 1) * n), n);
   }
 }
@@ -908,8 +954,11 @@ float RimLight(float x, float y) {
 
 }  // namespace
 
-void DrawGlass(ImDrawList* dl, ImVec2 min, ImVec2 max, float alpha, ImVec4 tint, float rounding,
-               float depth) {
+namespace {
+
+// DrawGlass, with `smoke`: a dark layer between the frost and the body (DrawSheet's density).
+void Glass(ImDrawList* dl, ImVec2 min, ImVec2 max, float alpha, ImVec4 tint, float rounding,
+           float depth, float smoke) {
   const Theme& t = g_theme;
   if (rounding < 0) {
     rounding = t.rounding;
@@ -917,6 +966,8 @@ void DrawGlass(ImDrawList* dl, ImVec2 min, ImVec2 max, float alpha, ImVec4 tint,
   rounding = std::min(rounding, (max.y - min.y) * 0.5f);
   const float w = max.x - min.x;
   const float h = max.y - min.y;
+  const float px = g_scale;               // pixels per unit, for the fine details
+  const float hair = std::max(1.0f, px);  // a hairline: never thinner than a pixel
   const float tw = tint.w > 0.0f ? 0.22f : 0.0f;
   // Only the outermost glass frosts the screen: glass inside glass shows the glass under it.
   const bool frosted = depth > 0.0f && g_backdrop;
@@ -927,11 +978,10 @@ void DrawGlass(ImDrawList* dl, ImVec2 min, ImVec2 max, float alpha, ImVec4 tint,
   }
 
   if (depth > 0.0f) {
-    // A wide soft shadow fading smoothly over 19 px, then a tight contact shadow under the edge.
-    SoftShadow(dl, ImVec2(min.x, min.y + 7), ImVec2(max.x, max.y + 7), rounding, 19.0f,
-               ImVec4(0, 0, 0, 0.10f * depth), alpha);
-    dl->AddRectFilled(ImVec2(min.x + 1, min.y + 2), ImVec2(max.x - 1, max.y + 2),
-                      Col(ImVec4(0, 0, 0, 0.12f * depth), alpha), rounding);
+    // A wide soft shadow 7 down, fading over 19, then a tight contact shadow under the bottom
+    // edge. Both only outside the glass, so they never show through it.
+    OutsideShadow(dl, min, max, rounding, 7.0f * px, 0.0f, 19.0f * px, 0.10f * depth, alpha);
+    OutsideShadow(dl, min, max, rounding, 2.0f * px, 3.0f * px, 3.0f * px, 0.12f * depth, alpha);
   }
   // Frost: the blurred screen behind the panel, dimmed so text stays readable over bright scenes.
   if (frosted) {
@@ -942,6 +992,11 @@ void DrawGlass(ImDrawList* dl, ImVec2 min, ImVec2 max, float alpha, ImVec4 tint,
                           Col(ImVec4(0.68f, 0.68f, 0.68f, 1), alpha),
                           rounding);
     }
+  }
+  // Extra smoke, on the same outline as the body so their edges agree.
+  if (smoke > 0.0f) {
+    FillRoundedGradient(dl, min, max, rounding, alpha,
+                        [&](float) { return ImVec4(0.02f, 0.025f, 0.035f, smoke); });
   }
   // Body: smoked glass, lighter at the top where it catches the light.
   FillRoundedGradient(dl, min, max, rounding, alpha, [&](float y) {
@@ -959,56 +1014,64 @@ void DrawGlass(ImDrawList* dl, ImVec2 min, ImVec2 max, float alpha, ImVec4 tint,
 
   // Specular rim, lit from the top left; then a faint inner rim that gives the edge thickness.
   const ImVec4 rim = Mix(ImVec4(1, 1, 1, 1), ImVec4(tint.x, tint.y, tint.z, 1), tw * 1.4f);
-  StrokeRoundedGradient(dl, min, max, rounding, 1.0f, alpha, [&](float x, float y) {
+  StrokeRoundedGradient(dl, min, max, rounding, hair, alpha, [&](float x, float y) {
     return ImVec4(rim.x, rim.y, rim.z, RimLight(x, y));
   });
-  StrokeRoundedGradient(dl, ImVec2(min.x + 1.5f, min.y + 1.5f), ImVec2(max.x - 1.5f, max.y - 1.5f),
-                        std::max(0.0f, rounding - 1.5f), 1.0f, alpha, [&](float x, float y) {
+  const float in = 1.5f * px;
+  StrokeRoundedGradient(dl, ImVec2(min.x + in, min.y + in), ImVec2(max.x - in, max.y - in),
+                        std::max(0.0f, rounding - in), hair, alpha, [&](float x, float y) {
                           return ImVec4(1, 1, 1, RimLight(x, y) * 0.22f);
                         });
 
   // The lens line just inside the top edge, brightest left of centre.
   const float inset = rounding * 0.8f;
-  if (w > inset * 2.0f + 8.0f) {
+  if (w > inset * 2.0f + 8.0f * px) {
     const float peak = min.x + w * 0.38f;
+    const float y0 = min.y + 2.0f * px;
     const ImU32 lit = Col(ImVec4(1, 1, 1, 0.30f), alpha);
     const ImU32 off = Col(ImVec4(1, 1, 1, 0.0f), alpha);
-    dl->AddRectFilledMultiColor(ImVec2(min.x + inset, min.y + 2.0f), ImVec2(peak, min.y + 3.0f), off,
-                                lit, lit, off);
-    dl->AddRectFilledMultiColor(ImVec2(peak, min.y + 2.0f), ImVec2(max.x - inset, min.y + 3.0f), lit,
-                                off, off, lit);
+    dl->AddRectFilledMultiColor(ImVec2(min.x + inset, y0), ImVec2(peak, y0 + hair), off, lit, lit, off);
+    dl->AddRectFilledMultiColor(ImVec2(peak, y0), ImVec2(max.x - inset, y0 + hair), lit, off, off, lit);
   }
 }
 
+}  // namespace
+
+void DrawGlass(ImDrawList* dl, ImVec2 min, ImVec2 max, float alpha, ImVec4 tint, float rounding,
+               float depth) {
+  Glass(dl, min, max, alpha, tint, rounding, depth, 0.0f);
+}
+
 void DrawCard(ImDrawList* dl, ImVec2 min, ImVec2 max, float alpha, ImVec4 tint, float rounding) {
-  DrawGlass(dl, min, max, alpha, tint, rounding, 1.0f);
+  Glass(dl, min, max, alpha, tint, rounding, 1.0f, 0.0f);
 }
 
 void DrawSheet(ImDrawList* dl, ImVec2 min, ImVec2 max, float alpha, float rounding) {
   const Theme& t = g_theme;
-  // Text over the game's own text must read: under clear glass the body is denser than a card's
-  // (with the backdrop blur, the frost covers this layer).
-  dl->AddRectFilled(min, max, Col(ImVec4(0.02f, 0.025f, 0.035f, 0.86f), alpha), rounding);
   // The accent at the usual 22% reads maroon over a whole sheet when it's red, so a sheet takes
   // it halfway to the glass's own colour.
   const ImVec4 tint = Mix(t.accent, ImVec4(t.surface.x, t.surface.y, t.surface.z, 1), 0.5f);
-  DrawCard(dl, min, max, alpha, ImVec4(tint.x, tint.y, tint.z, 1.0f), rounding);
-  // Frosted, the glass thins its smoke to let the blur's colour in; over a bright scene that
-  // leaves dim text faint, so a sheet gets a little more smoke on top.
-  if (g_backdrop_available) {
-    dl->AddRectFilled(min, max, Col(ImVec4(0.02f, 0.025f, 0.035f, 0.30f), alpha), rounding);
-  }
+  // Text over the game's own text must read, so a sheet is denser than a card: dense smoke under
+  // clear glass, and a little over the frost (which thins the body to let the blur's colour in,
+  // leaving dim text faint over a bright scene). The smoke goes under the body, so the sheet's
+  // rim and lens line are as bright as any card's.
+  Glass(dl, min, max, alpha, ImVec4(tint.x, tint.y, tint.z, 1.0f), rounding, 1.0f,
+        g_backdrop_available ? 0.30f : 0.86f);
 }
 
-void DrawChip(ImDrawList* dl, ImVec2 min, ImVec2 max, float alpha, float strength, float rounding) {
+void DrawChip(ImDrawList* dl, ImVec2 min, ImVec2 max, float alpha, float strength, float rounding,
+              ImVec4 tint) {
   if (rounding < 0) {
     rounding = (max.y - min.y) * 0.5f;
   }
   rounding = std::min(rounding, (max.y - min.y) * 0.5f);
+  if (tint.w > 0.0f) {
+    FillRoundedGradient(dl, min, max, rounding, alpha, [&](float) { return tint; });
+  }
   FillRoundedGradient(dl, min, max, rounding, alpha, [&](float y) {
     return ImVec4(1, 1, 1, (0.045f + 0.05f * (1.0f - y)) * strength);
   });
-  StrokeRoundedGradient(dl, min, max, rounding, 1.0f, alpha, [&](float x, float y) {
+  StrokeRoundedGradient(dl, min, max, rounding, std::max(1.0f, g_scale), alpha, [&](float x, float y) {
     return ImVec4(1, 1, 1, RimLight(x, y) * 0.62f * std::min(strength, 1.8f));
   });
 }
@@ -1030,9 +1093,36 @@ void DrawRing(ImDrawList* dl, ImVec2 center, float radius, float thickness, floa
   const float a0 = -kPi * 0.5f;
   const float a1 = a0 + kPi * 2.0f * fraction;
   const int segments = std::max(8, int(64 * fraction));
-  // Glow under the arc.
-  dl->PathArcTo(center, radius, a0, a1, segments);
-  dl->PathStroke(Col(ImVec4(color.x, color.y, color.z, 0.16f), alpha), 0, thickness * 2.6f);
+  // A soft glow under the arc, brightest on it and fading to nothing either side (one blended
+  // strip: a wide flat stroke would show its hard edges).
+  {
+    const float reach = thickness * 1.6f;
+    const ImU32 lit = Col(ImVec4(color.x, color.y, color.z, 0.22f), alpha);
+    const ImU32 clear = Transparent(lit);
+    const ImVec2 uv = ImGui::GetFontTexUvWhitePixel();
+    const int n = segments + 1;
+    dl->PrimReserve(segments * 12, n * 3);
+    const unsigned int base = dl->_VtxCurrentIdx;
+    const float radii[3] = {radius - reach, radius, radius + reach};
+    for (int ring = 0; ring < 3; ++ring) {
+      for (int i = 0; i < n; ++i) {
+        const float a = a0 + (a1 - a0) * float(i) / float(segments);
+        dl->PrimWriteVtx(ImVec2(center.x + std::cos(a) * radii[ring], center.y + std::sin(a) * radii[ring]),
+                         uv, ring == 1 ? lit : clear);
+      }
+    }
+    for (int ring = 0; ring < 2; ++ring) {
+      for (int i = 0; i < segments; ++i) {
+        const unsigned int p = base + unsigned(ring * n + i), q = p + unsigned(n);
+        dl->PrimWriteIdx(ImDrawIdx(p));
+        dl->PrimWriteIdx(ImDrawIdx(q));
+        dl->PrimWriteIdx(ImDrawIdx(q + 1));
+        dl->PrimWriteIdx(ImDrawIdx(p));
+        dl->PrimWriteIdx(ImDrawIdx(q + 1));
+        dl->PrimWriteIdx(ImDrawIdx(p + 1));
+      }
+    }
+  }
   dl->PathArcTo(center, radius, a0, a1, segments);
   dl->PathStroke(Col(color, alpha), 0, thickness);
   // Round caps.

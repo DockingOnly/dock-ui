@@ -129,14 +129,28 @@ std::string FitText(Font font, std::string_view text, float width);
 float CaptionWidth(std::string_view text);
 void DrawCaption(ImDrawList* dl, ImVec2 pos, ImU32 color, std::string_view text);
 
-// A line that may hold key caps written as {F7}: "{F12} Screenshot".
+// A key cap: a key's name in tracked capitals on a small glass chip ("F7", "Esc", "Tab"); the
+// arrow pairs up-down and left-right (U+2191 U+2193, U+2190 U+2192), drawn as chevrons since
+// the font's arrows are too small at caption size; or "pad:B", a controller button
+// (dock_pad.h). Every key prompt in Dock UI is one of these, so the toasts, the panels and the
+// settings sheet show keys the same way.
+float KeyCapHeight();
+float KeyCapWidth(std::string_view key);
+// Draws the cap with its top left at `min`; returns its width.
+float DrawKeyCap(ImDrawList* dl, ImVec2 min, std::string_view key, float alpha);
+
+// A line that may hold key caps written as {F7}: "{F12} Screenshot". The text is `color`
+// (the theme's text by default).
 float RichLineWidth(Font font, std::string_view line);
 void DrawRichLine(ImDrawList* dl, Font font, ImVec2 pos, float alpha, std::string_view line);
+void DrawRichLine(ImDrawList* dl, Font font, ImVec2 pos, float alpha, std::string_view line,
+                  const ImVec4& color);
 
 // --- Shapes --------------------------------------------------------------------------------
 
 // A glass panel. `tint` (alpha 0 for none) washes into the body and rim; `depth` scales the
-// floating shadow (0 for none, e.g. glass inside glass). Rounding is capped at a capsule.
+// floating shadow (0 for none, e.g. glass inside glass). Rounding is capped at a capsule. The
+// shadow, rims and lens line follow SetScale, like the text.
 void DrawGlass(ImDrawList* dl, ImVec2 min, ImVec2 max, float alpha, ImVec4 tint = ImVec4(0, 0, 0, 0),
                float rounding = -1.0f, float depth = 1.0f);
 // DrawGlass with its shadow: a floating card.
@@ -146,9 +160,10 @@ void DrawCard(ImDrawList* dl, ImVec2 min, ImVec2 max, float alpha, ImVec4 tint =
 // text reads over a busy scene, tinted lightly by the accent.
 void DrawSheet(ImDrawList* dl, ImVec2 min, ImVec2 max, float alpha, float rounding);
 // A light glass chip for things sitting on glass (key caps, rows, tab thumbs). Capsule by
-// default; `strength` scales its brightness (hover, selection).
+// default; `strength` scales its brightness (hover, selection). `tint` (its alpha the
+// strength, 0 for none) washes a colour into it: the accent on a selected tab's thumb.
 void DrawChip(ImDrawList* dl, ImVec2 min, ImVec2 max, float alpha, float strength = 1.0f,
-              float rounding = -1.0f);
+              float rounding = -1.0f, ImVec4 tint = ImVec4(0, 0, 0, 0));
 // A soft round highlight at `at` (the pointer), clipped to the rectangle: glass answering a
 // finger or a cursor.
 // `rounding` is the shape's (negative: the theme's), so the light stays inside its corners.

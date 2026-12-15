@@ -26,10 +26,14 @@
 namespace dock {
 namespace {
 
-constexpr float kPad = 28.0f;
+// Padding, tabs, footer and the close button match the settings sheet (dock_settings.cpp), so the
+// two sheets read as one design.
+constexpr float kPad = 32.0f;
 constexpr float kHeader = 124.0f;
-constexpr float kTabs = 34.0f;
-constexpr float kFooter = 52.0f;
+constexpr float kTabs = 36.0f;     // a tab (the thumb); the track is 4 larger all round
+constexpr float kTabsGap = 20.0f;  // tabs to list
+constexpr float kFooter = 58.0f;
+constexpr float kThumbWash = 0.14f;  // the accent in the selected tab's thumb
 constexpr float kRow = 72.0f;
 constexpr float kRowGap = 8.0f;
 constexpr float kIcon = 48.0f;
@@ -311,12 +315,13 @@ void AchievementsPanel::Sheet::OnDraw(ImGuiIO& io) {
   ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
   ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
   ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, kRowGap));
-  ImGui::PushStyleVar(ImGuiStyleVar_ScrollbarSize, 6.0f);
-  ImGui::PushStyleVar(ImGuiStyleVar_ScrollbarRounding, 3.0f);
+  // A thin thumb like the settings sheet's: ImGui insets the grab 2 px a side, leaving it 3 wide.
+  ImGui::PushStyleVar(ImGuiStyleVar_ScrollbarSize, 7.0f);
+  ImGui::PushStyleVar(ImGuiStyleVar_ScrollbarRounding, 1.5f);
   ImGui::PushStyleColor(ImGuiCol_ScrollbarBg, ImVec4(0, 0, 0, 0));
-  ImGui::PushStyleColor(ImGuiCol_ScrollbarGrab, ImVec4(1, 1, 1, 0.12f * in));
-  ImGui::PushStyleColor(ImGuiCol_ScrollbarGrabHovered, ImVec4(1, 1, 1, 0.22f * in));
-  ImGui::PushStyleColor(ImGuiCol_ScrollbarGrabActive, ImVec4(1, 1, 1, 0.30f * in));
+  ImGui::PushStyleColor(ImGuiCol_ScrollbarGrab, ImVec4(1, 1, 1, 0.22f * in));
+  ImGui::PushStyleColor(ImGuiCol_ScrollbarGrabHovered, ImVec4(1, 1, 1, 0.32f * in));
+  ImGui::PushStyleColor(ImGuiCol_ScrollbarGrabActive, ImVec4(1, 1, 1, 0.40f * in));
 
   constexpr ImGuiWindowFlags kFlags =
       ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
@@ -388,7 +393,7 @@ void AchievementsPanel::Sheet::OnDraw(ImGuiIO& io) {
 
     // Close button.
     {
-      const ImVec2 c(max.x - 26.0f, min.y + 26.0f);
+      const ImVec2 c(max.x - 30.0f, min.y + 30.0f);
       ImGui::SetCursorScreenPos(ImVec2(c.x - 14.0f, c.y - 14.0f));
       const bool clicked = ImGui::InvisibleButton("##close", ImVec2(28, 28));
       const bool hovered = ImGui::IsItemHovered();
@@ -412,8 +417,9 @@ void AchievementsPanel::Sheet::OnDraw(ImGuiIO& io) {
                     CaptionWidth(fmt::format("{}", counts[i])) + 32.0f;
         total_w += widths[i];
       }
-      const ImVec2 track0(min.x + kPad, tabs_y);
-      const ImVec2 track1(track0.x + total_w + 8.0f, tabs_y + kTabs);
+      // The track's edge lines up with the rows; the tabs sit 4 inside it.
+      const ImVec2 track0(min.x + kPad, tabs_y - 4.0f);
+      const ImVec2 track1(track0.x + total_w + 8.0f, tabs_y + kTabs + 4.0f);
       DrawChip(dl, track0, track1, in, 0.8f);
       float x = track0.x + 4.0f;
       float sel_x = x, sel_w = widths[0];
@@ -431,13 +437,8 @@ void AchievementsPanel::Sheet::OnDraw(ImGuiIO& io) {
       const float follow = 1.0f - std::exp(-io.DeltaTime * 16.0f);
       tab_x_ += (sel_x - min.x - tab_x_) * follow;
       tab_w_ += (sel_w - tab_w_) * follow;
-      {
-        const ImVec2 a(min.x + tab_x_, tabs_y + 3.0f);
-        const ImVec2 b(min.x + tab_x_ + tab_w_, tabs_y + kTabs - 3.0f);
-        dl->AddRectFilled(a, b, Col(ImVec4(t.accent.x, t.accent.y, t.accent.z, 0.14f), in),
-                          (b.y - a.y) * 0.5f);
-        DrawChip(dl, a, b, in, 2.2f);
-      }
+      DrawChip(dl, ImVec2(min.x + tab_x_, tabs_y), ImVec2(min.x + tab_x_ + tab_w_, tabs_y + kTabs), in,
+               2.2f, -1.0f, ImVec4(t.accent.x, t.accent.y, t.accent.z, kThumbWash));
 
       x = track0.x + 4.0f;
       for (int i = 0; i < 3; ++i) {
@@ -462,7 +463,7 @@ void AchievementsPanel::Sheet::OnDraw(ImGuiIO& io) {
     }
 
     // --- The list -----------------------------------------------------------------------
-    const float list_top = tabs_y + kTabs + 16.0f;
+    const float list_top = tabs_y + kTabs + kTabsGap;
     const float list_h = max.y - kFooter - 4.0f - list_top;
     ImGui::SetCursorScreenPos(ImVec2(min.x + kPad - 8.0f, list_top));
     if (ImGui::BeginChild("##list", ImVec2(w - (kPad - 8.0f) * 2.0f, list_h), ImGuiChildFlags_None,
@@ -559,14 +560,14 @@ void AchievementsPanel::Sheet::OnDraw(ImGuiIO& io) {
 
     // --- Footer -------------------------------------------------------------------------
     const float fy = max.y - kFooter;
-    dl->AddLine(ImVec2(min.x + kPad, fy), ImVec2(max.x - kPad, fy), Col(t.hairline, in));
+    dl->AddLine(ImVec2(min.x + kPad, fy), ImVec2(max.x - kPad, fy), Col(t.hairline, in), GetScale());
     const float line_h = FontSize(Font::kBody) * 1.3f;
     const std::string hint =
         pad_hints_ ? std::string("{pad:B} Close     {pad:LB} {pad:RB} Tabs")
         : close_key_.empty() ? std::string("Close")
                              : "{" + close_key_ + "} Close";
-    DrawRichLine(dl, Font::kBody, ImVec2(min.x + kPad, fy + (kFooter - line_h) * 0.5f), in * 0.8f,
-                 hint);
+    DrawRichLine(dl, Font::kBody, ImVec2(min.x + kPad, fy + (kFooter - line_h) * 0.5f), in, hint,
+                 t.text_dim);
     const char* saved = "Progress saves automatically";
     DrawCaption(dl,
                 ImVec2(max.x - kPad - CaptionWidth(saved),

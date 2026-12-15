@@ -11,7 +11,6 @@
 #include <cfloat>
 #include <cmath>
 #include <deque>
-#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -36,6 +35,7 @@ constexpr float kFooter = 58.0f;
 constexpr float kValueW = 330.0f;
 constexpr float kRounding = 32.0f;
 constexpr float kRowRounding = 18.0f;
+constexpr float kThumbWash = 0.14f;  // the accent in a selected tab's thumb
 
 // Motion (STYLE.md): arrive with a spring, leave with ease-in, faster.
 constexpr float kExit = 0.2f;
@@ -525,42 +525,10 @@ struct SettingsSheet::State {
         .y;
   }
 
-  // Arrow pairs are drawn, not typed: at caption size the font's arrows are too small to read.
-  static bool IsArrows(std::string_view key) { return key == kUpDown || key == kLeftRight; }
-  // A key cap ("A", "ESC", the arrow pairs) on a glass chip; returns its width.
-  // "pad:B" is a controller button, drawn as the connected controller shows it (dock_pad.h).
-  static std::optional<PadButton> PadKey(std::string_view key) {
-    if (key.substr(0, 4) != "pad:") return std::nullopt;
-    return ParsePadButton(key.substr(4));
-  }
-  float Cap(ImDrawList* dl, ImVec2 p, std::string_view key) const {
-    const float cap_h = FontSize(Font::kCaption) + U(10.0f);
-    if (const auto pad = PadKey(key)) return DrawPadCap(dl, p, cap_h, *pad, in);
-    const float cap_w = CapWidth(key);
-    DrawChip(dl, p, ImVec2(p.x + cap_w, p.y + cap_h), in, 1.4f, U(7.0f));
-    const ImVec4& text = GetTheme().text;
-    if (IsArrows(key)) {
-      const ImVec2 c(p.x + cap_w * 0.5f, p.y + cap_h * 0.5f);
-      const float off = U(4.5f);
-      const float size = U(3.2f);
-      if (key == kUpDown) {
-        Chevron(dl, ImVec2(c.x - off, c.y), ImVec2(0, -1), text, size, U(1.5f));
-        Chevron(dl, ImVec2(c.x + off, c.y), ImVec2(0, 1), text, size, U(1.5f));
-      } else {
-        Chevron(dl, ImVec2(c.x - off, c.y), ImVec2(-1, 0), text, size, U(1.5f));
-        Chevron(dl, ImVec2(c.x + off, c.y), ImVec2(1, 0), text, size, U(1.5f));
-      }
-      return cap_w;
-    }
-    const float cw = CaptionWidth(key);
-    DrawCaption(dl, ImVec2(p.x + (cap_w - cw) * 0.5f, p.y + U(4.5f)), Col(text, in), key);
-    return cap_w;
-  }
-  float CapWidth(std::string_view key) const {
-    if (IsArrows(key)) return U(30.0f);
-    if (const auto pad = PadKey(key)) return PadCapWidth(*pad, FontSize(Font::kCaption) + U(10.0f));
-    return std::max(CaptionWidth(key) + U(12.0f), U(22.0f));
-  }
+  // A key cap ("Esc", the arrow pairs, "pad:B"); returns its width. The same caps as every
+  // other Dock UI hint (dock::DrawKeyCap).
+  float Cap(ImDrawList* dl, ImVec2 p, std::string_view key) const { return DrawKeyCap(dl, p, key, in); }
+  float CapWidth(std::string_view key) const { return KeyCapWidth(key); }
 
   // An open arrowhead at `c` pointing along `dir` (a unit axis), `size` from tip to wings.
   void Chevron(ImDrawList* dl, ImVec2 c, ImVec2 dir, const ImVec4& color, float size,
@@ -677,7 +645,8 @@ struct SettingsSheet::State {
       widths.push_back(MeasureText(Font::kBody, sc.name).x + pad);
       total += widths.back();
     }
-    const float x0 = min.x + U(kPad);
+    // The track's edge lines up with the rows below; the tabs sit 4 inside it.
+    const float x0 = min.x + U(kPad + 4.0f);
     const float h = U(kTabsH);
     DrawChip(dl, ImVec2(x0 - U(4.0f), y - U(4.0f)), ImVec2(x0 + total + U(4.0f), y + h + U(4.0f)), in,
              0.8f);
@@ -690,7 +659,10 @@ struct SettingsSheet::State {
     const float k = std::min(1.0f, dt * kGlide);
     tab_x += (target / s - tab_x) * k;
     tab_w += (widths[sec] / s - tab_w) * k;
-    DrawChip(dl, ImVec2(x0 + U(tab_x), y), ImVec2(x0 + U(tab_x + tab_w), y + h), in, 2.2f);
+    // The thumb: a bright chip washed with the accent (the selection colour), as in every
+    // Dock UI segmented control.
+    DrawChip(dl, ImVec2(x0 + U(tab_x), y), ImVec2(x0 + U(tab_x + tab_w), y + h), in, 2.2f, -1.0f,
+             ImVec4(t.accent.x, t.accent.y, t.accent.z, kThumbWash));
     float x = x0;
     for (int i = 0; i < int(sections.size()); ++i) {
       ImGui::SetCursorScreenPos(ImVec2(x, y));
@@ -920,7 +892,7 @@ struct SettingsSheet::State {
     float x = right;
     for (const Choice& c : choices) {
       const float w = CapWidth(c.cap) + U(6.0f) + MeasureText(Font::kBody, c.text).x + U(28.0f);
-      const ImVec2 a(x + U(6.0f), cy - U(17.0f)), b(x + w, cy + U(17.0f));
+      const ImVec2 a(x + U(6.0f), cy - U(16.0f)), b(x + w, cy + U(16.0f));
       ImGui::SetCursorScreenPos(a);
       ImGui::PushID(c.text);
       const bool clicked = ImGui::InvisibleButton("##keep", ImVec2(b.x - a.x, b.y - a.y));
