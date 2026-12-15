@@ -74,7 +74,7 @@ std::unique_ptr<rex::ui::IDialog> CreateKey(rex::ui::IUISystem&) {
 
 void SetPerformanceOverlay(DebugMode mode) {
   if (!g_ui) return;
-  mode = static_cast<DebugMode>(std::clamp(static_cast<int>(mode), 0, 2));
+  mode = static_cast<DebugMode>(std::clamp(static_cast<int>(mode), 0, 3));
   if (mode != DebugMode::kHidden && !g_added) {
     // Made anew each time it comes back, so the footer shows the key as bound now.
     DebugWindowOptions options = g_options.window;
@@ -92,6 +92,7 @@ void CyclePerformanceOverlay() {
   const DebugMode now = PerformanceOverlayMode();
   SetPerformanceOverlay(now == DebugMode::kHidden    ? DebugMode::kCounter
                         : now == DebugMode::kCounter ? DebugMode::kWindow
+                        : now == DebugMode::kWindow  ? DebugMode::kDetails
                                                      : DebugMode::kHidden);
 }
 

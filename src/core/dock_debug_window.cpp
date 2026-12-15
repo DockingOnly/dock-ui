@@ -18,11 +18,14 @@ using Clock = std::chrono::steady_clock;
 
 // Layout, in units (pixels at 1080p).
 constexpr float kMargin = 24.0f;   // from the window's edges
-constexpr float kPad = 20.0f;      // inside the card
-constexpr float kRound = 22.0f;
-constexpr float kGraphH = 84.0f;
-constexpr float kRowH = 24.0f;
-constexpr float kChipH = 30.0f;
+constexpr float kPad = 14.0f;      // inside the card
+constexpr float kRound = 18.0f;
+constexpr float kHeaderH = 32.0f;  // the frame rate line
+constexpr float kGraphH = 52.0f;
+constexpr float kRowH = 22.0f;
+constexpr float kChipH = 28.0f;
+constexpr float kToggleH = 28.0f;  // the details row, with the key
+constexpr float kDetailsOpen = 0.20f;  // seconds to drop open (folding is a little quicker)
 constexpr float kEnter = 0.22f;
 constexpr float kExit = 0.16f;
 // Past this with no new frame the game counts as paused, and the rate as stale.
@@ -62,6 +65,7 @@ struct DebugWindow::State {
   // How far each is shown, 0-1, moving toward 1 for the mode shown and 0 for the others.
   float counter_in = 0.0f;
   float window_in = 0.0f;
+  float details_in = 0.0f;  // the details section, 0 folded to 1 open
   float s = 1.0f;  // pixels per unit this frame
   const Clock::time_point epoch = Clock::now();
 
@@ -74,28 +78,40 @@ struct DebugWindow::State {
   float Now() const { return std::chrono::duration<float>(Clock::now() - epoch).count(); }
   float U(float units) const { return std::round(units * s); }
 
-  // The rows under the graph, as {label, value, gold}.
+  // A row: {label, value, gold}.
   struct Line {
     std::string label, value;
     bool warn = false;
   };
-  std::vector<Line> Lines() const {
+  // Under the graph, always: the frame timing.
+  std::vector<Line> Timing() const {
     const perf::Snapshot& p = shown;
     std::vector<Line> lines;
     if (p.frame_ms.empty()) return lines;
-    lines.push_back({"Frame time", Format("%.2f ms avg", p.frame_ms_avg) +
-                                       Format("  \xC2\xB7  %.1f\xE2\x80\x93%.1f", p.frame_ms_min,
-                                              p.frame_ms_max)});
+    lines.push_back({"Frame time", Format("%.1f\xE2\x80\x93%.1f ms", p.frame_ms_min, p.frame_ms_max)});
     lines.push_back({"1% low", Format("%.0f fps", p.low_1pct_fps)});
-    lines.push_back({"Jitter", Format("%.2f ms", p.jitter_ms), p.jitter_ms > 2.0});
     std::string pacing = Percent(p.on_time) + " on time";
-    if (p.early >= 0.01) pacing += "  \xC2\xB7  " + Percent(p.early) + " early";
-    pacing += "  \xC2\xB7  " + Percent(p.late) + " late";
-    if (p.missed > 0.0) pacing += "  \xC2\xB7  " + Percent(p.missed) + " missed";
+    if (p.missed > 0.0) {
+      pacing += "  \xC2\xB7  " + Percent(p.missed) + " missed";
+    } else if (p.late >= 0.01) {
+      pacing += "  \xC2\xB7  " + Percent(p.late) + " late";
+    }
     lines.push_back({"Pacing", pacing, p.missed >= 0.01});
+    return lines;
+  }
+  // In the details section: the rest, and the game's own lines.
+  std::vector<Line> Details() const {
+    const perf::Snapshot& p = shown;
+    std::vector<Line> lines;
+    if (!p.frame_ms.empty()) {
+      lines.push_back({"Jitter", Format("%.2f ms", p.jitter_ms), p.jitter_ms > 2.0});
+      if (p.early >= 0.01 || p.late >= 0.01) {
+        lines.push_back({"Early / late", Percent(p.early) + " / " + Percent(p.late)});
+      }
+    }
     if (p.has_latency) {
       lines.push_back({p.latency_to_present ? "Input to screen" : "Input to swap",
-                       Format("%.1f ms avg  \xC2\xB7  %.1f p95", p.latency_avg_ms, p.latency_p95_ms)});
+                       Format("%.1f ms  \xC2\xB7  p95 %.1f", p.latency_avg_ms, p.latency_p95_ms)});
     } else if (p.inputs_seen) {
       lines.push_back({"Input latency", "No input read yet"});
     }
@@ -109,57 +125,48 @@ struct DebugWindow::State {
   bool HasFrameGen() const { return shown.frame_gen.active && !shown.frame_ms.empty(); }
   bool Idle() const { return shown.frames > 0 && shown.seconds_idle > kIdleSeconds; }
 
-  float HeightUnits(size_t lines) const {
-    float h = kPad;
-    h += 18.0f;              // caption
-    h += 40.0f;              // the frame rate
-    if (HasFrameGen()) h += kChipH;
-    h += 10.0f + kGraphH;    // graph
-    h += 12.0f + kRowH * float(lines);
-    if (!o.toggle_key.empty()) h += 8.0f + 26.0f;
-    return h + kPad - 4.0f;
+  // The card's height in units, with the details section `open` (0-1) of `details` rows.
+  float HeightUnits(size_t timing, size_t details, float open) const {
+    float h = kPad + kHeaderH;
+    if (HasFrameGen()) h += 6.0f + kChipH;
+    h += 6.0f + kGraphH;
+    h += 6.0f + kRowH * float(timing);
+    h += kToggleH;
+    h += (kRowH * float(details) + (details ? 4.0f : 0.0f)) * open;
+    return h + kPad - 6.0f;
   }
 
+  // One line: the frame rate, and the frame time (or "Paused") on the right.
   void DrawHeader(ImDrawList* dl, ImVec2 min, float right, float alpha, float& y) {
     const Theme& t = GetTheme();
-    DrawCaption(dl, ImVec2(min.x + U(kPad), y), Col(AccentText(t.accent), alpha), "Performance");
-    std::string tag;
-    if (Idle()) {
-      tag = "Paused";
-    } else if (shown.target_fps > 0.0) {
-      tag = Format("Target %.0f", shown.target_fps);
-    }
-    if (!tag.empty()) {
-      const ImVec4 color = Idle() ? t.reward : t.text_faint;
-      DrawCaption(dl, ImVec2(right - CaptionWidth(tag), y), Col(color, alpha), tag);
-    }
-    y += U(18.0f);
-
-    // The frame rate, large, with the frame time beside it.
     const bool none = shown.frame_ms.empty();
-    const std::string fps = none ? "\xE2\x80\x93" : Format("%.0f", shown.fps);
+    const bool slow = !none && shown.target_fps > 0.0 && shown.fps < shown.target_fps * 0.9;
     const float stale = Idle() ? 0.45f : 1.0f;
-    DrawLabel(dl, Font::kDisplay, ImVec2(min.x + U(kPad), y), Col(t.text, alpha * stale), fps);
-    const ImVec2 big = MeasureText(Font::kDisplay, fps);
-    DrawCaption(dl, ImVec2(min.x + U(kPad) + big.x + U(6.0f), y + big.y - FontSize(Font::kCaption) - U(6.0f)),
-                Col(t.text_dim, alpha), "FPS");
-    if (!none) {
+    const float mid = y + U(kHeaderH) * 0.5f - U(2.0f);
+    const std::string fps = none ? "\xE2\x80\x93" : Format("%.0f", shown.fps);
+    const ImVec2 big = MeasureText(Font::kTitle, fps);
+    DrawLabel(dl, Font::kTitle, ImVec2(min.x + U(kPad), mid - big.y * 0.5f),
+              Col(slow ? t.reward : t.text, alpha * stale), fps);
+    const float cap_y = mid - FontSize(Font::kCaption) * 0.5f + U(1.0f);
+    DrawCaption(dl, ImVec2(min.x + U(kPad) + big.x + U(5.0f), cap_y), Col(t.text_dim, alpha), "FPS");
+    if (Idle()) {
+      DrawCaption(dl, ImVec2(right - CaptionWidth("Paused"), cap_y), Col(t.reward, alpha), "Paused");
+    } else if (!none) {
       const std::string ms = Format("%.2f ms", shown.frame_ms_avg);
-      const ImVec2 ms_size = MeasureText(Font::kTitle, ms);
-      DrawLabel(dl, Font::kTitle, ImVec2(right - ms_size.x, y + U(2.0f)), Col(t.text, alpha * stale), ms);
-      DrawCaption(dl, ImVec2(right - CaptionWidth("Frame time"), y + U(2.0f) + ms_size.y + U(1.0f)),
-                  Col(t.text_faint, alpha), "Frame time");
+      const ImVec2 size = MeasureText(Font::kBody, ms);
+      DrawLabel(dl, Font::kBody, ImVec2(right - size.x, mid - size.y * 0.5f), Col(t.text, alpha), ms);
     } else {
-      const std::string wait = "Waiting for the first frame";
-      DrawLabel(dl, Font::kBody, ImVec2(right - MeasureText(Font::kBody, wait).x, y + U(8.0f)),
-                Col(t.text_dim, alpha), wait);
+      const std::string wait = "Waiting for a frame";
+      const ImVec2 size = MeasureText(Font::kBody, wait);
+      DrawLabel(dl, Font::kBody, ImVec2(right - size.x, mid - size.y * 0.5f), Col(t.text_dim, alpha), wait);
     }
-    y += U(40.0f);
+    y += U(kHeaderH);
   }
 
   // A glass chip with the frame generation rate, in the accent.
   void DrawFrameGen(ImDrawList* dl, ImVec2 min, float right, float alpha, float& y) {
     const Theme& t = GetTheme();
+    y += U(6.0f);
     const ImVec2 a(min.x + U(kPad), y);
     const ImVec2 b(right, y + U(kChipH));
     // Washed with the accent, so it reads as on.
@@ -169,10 +176,10 @@ struct DebugWindow::State {
     if (!fg.name.empty()) caption += "  \xC2\xB7  " + fg.name;
     caption += Format("  \xC3\x97%.0f", double(fg.multiplier));
     const float cy = a.y + (U(kChipH) - FontSize(Font::kCaption)) * 0.5f - U(1.0f);
-    DrawCaption(dl, ImVec2(a.x + U(14.0f), cy), Col(AccentText(t.accent), alpha), caption);
-    const std::string rate = Format("%.0f fps on screen", shown.frame_gen_fps);
+    DrawCaption(dl, ImVec2(a.x + U(12.0f), cy), Col(AccentText(t.accent), alpha), caption);
+    const std::string rate = Format("%.0f fps", shown.frame_gen_fps);
     const ImVec2 size = MeasureText(Font::kBody, rate);
-    DrawLabel(dl, Font::kBody, ImVec2(b.x - U(14.0f) - size.x, a.y + (U(kChipH) - size.y) * 0.5f),
+    DrawLabel(dl, Font::kBody, ImVec2(b.x - U(12.0f) - size.x, a.y + (U(kChipH) - size.y) * 0.5f),
               Col(t.text, alpha), rate);
     y += U(kChipH);
   }
@@ -182,17 +189,17 @@ struct DebugWindow::State {
   void DrawGraph(ImDrawList* dl, ImVec2 min, float right, float alpha, float dt, const perf::Snapshot& live,
                  float& y) {
     const Theme& t = GetTheme();
-    y += U(10.0f);
+    y += U(6.0f);
     const ImVec2 a(min.x + U(kPad), y);
     const ImVec2 b(right, y + U(kGraphH));
-    DrawChip(dl, a, b, alpha, 0.7f, U(12.0f));
+    DrawChip(dl, a, b, alpha, 0.7f, U(10.0f));
     y = b.y;
 
     const float target = GraphTop(live);
     graph_top = graph_top <= 0.0f ? target : graph_top + (target - graph_top) * std::min(1.0f, dt * 6.0f);
     const float top = std::max(graph_top, 1.0f);
-    const float inset = U(6.0f);
-    const ImVec2 g0(a.x + inset, a.y + inset + U(4.0f));
+    const float inset = U(5.0f);
+    const ImVec2 g0(a.x + inset, a.y + inset + U(2.0f));
     const ImVec2 g1(b.x - inset, b.y - inset);
     const float gh = g1.y - g0.y;
     const auto y_of = [&](float ms) { return g1.y - gh * std::clamp(ms / top, 0.0f, 1.0f); };
@@ -234,13 +241,12 @@ struct DebugWindow::State {
 
   void DrawRows(ImDrawList* dl, ImVec2 min, float right, float alpha, const std::vector<Line>& lines, float& y) {
     const Theme& t = GetTheme();
-    y += U(12.0f);
     const float row = U(kRowH);
     for (size_t i = 0; i < lines.size(); ++i) {
       const Line& l = lines[i];
       const float ly = y + (row - FontSize(Font::kBody) * 1.25f) * 0.5f;
       DrawLabel(dl, Font::kBody, ImVec2(min.x + U(kPad), ly), Col(t.text_dim, alpha), l.label);
-      const float label_w = MeasureText(Font::kBody, l.label).x + U(14.0f);
+      const float label_w = MeasureText(Font::kBody, l.label).x + U(12.0f);
       const float room = right - (min.x + U(kPad) + label_w);
       const std::string value = FitText(Font::kBody, l.value, room);
       DrawLabel(dl, Font::kBody, ImVec2(right - MeasureText(Font::kBody, value).x, ly),
@@ -317,9 +323,13 @@ struct DebugWindow::State {
   }
 
   void DrawWindow(ImDrawList* dl, ImGuiIO& io, float alpha, const perf::Snapshot& live) {
-    const auto lines = Lines();
+    const auto timing = Timing();
+    const auto details = Details();
+    // Eased each way: drops open with a soft stop, folds up with a quick start.
+    const float open = mode == DebugMode::kDetails ? EaseOutCubic(details_in)
+                                                    : 1.0f - EaseInCubic(1.0f - details_in);
     const float w = U(o.width);
-    const float h = U(HeightUnits(lines.size()));
+    const float h = U(HeightUnits(timing.size(), details.size(), open));
     const float margin = U(kMargin);
     const bool right_side = o.corner == Corner::kTopRight || o.corner == Corner::kBottomRight;
     const bool bottom = o.corner == Corner::kBottomLeft || o.corner == Corner::kBottomRight;
@@ -331,21 +341,49 @@ struct DebugWindow::State {
     const float right = max.x - U(kPad);
 
     DrawCard(dl, min, max, alpha, ImVec4(0, 0, 0, 0), U(kRound));
-    float y = min.y + U(kPad);
+    float y = min.y + U(kPad) - U(2.0f);
     DrawHeader(dl, min, right, alpha, y);
     if (HasFrameGen()) DrawFrameGen(dl, min, right, alpha, y);
     DrawGraph(dl, min, right, alpha, io.DeltaTime, live, y);
-    DrawRows(dl, min, right, alpha, lines, y);
-    DrawFooter(dl, right, alpha, y);
+    y += U(6.0f);
+    DrawRows(dl, min, right, alpha, timing, y);
+    DrawToggle(dl, min, right, alpha, open, y);
+    if (open > 0.0f && !details.empty()) {
+      // The section is cut to the part dropped open so far, its rows fading in as they show.
+      const float full = U(kRowH * float(details.size()) + 4.0f);
+      const float shown_h = std::round(full * open);
+      dl->PushClipRect(ImVec2(min.x, y), ImVec2(max.x, y + shown_h), true);
+      float ry = y - (full - shown_h) * 0.35f + U(4.0f);
+      DrawRows(dl, min, right, alpha * Clamp01(open * 1.4f - 0.2f), details, ry);
+      dl->PopClipRect();
+    }
   }
 
-  void DrawFooter(ImDrawList* dl, float right, float alpha, float& y) {
-    if (o.toggle_key.empty()) return;
-    y += U(8.0f);
-    const std::string line = "{" + o.toggle_key + "} Hide";
-    const float w = RichLineWidth(Font::kBody, line);
-    DrawRichLine(dl, Font::kBody, ImVec2(right - w, y), alpha, line, GetTheme().text_dim);
-    y += U(26.0f);
+  // The details row, like a drop-down's head: a caption and a chevron that turns as the
+  // section opens, and the key that opens or hides it on the right.
+  void DrawToggle(ImDrawList* dl, ImVec2 min, float right, float alpha, float open, float& y) {
+    const Theme& t = GetTheme();
+    const float row = U(kToggleH);
+    dl->AddLine(ImVec2(min.x + U(kPad), std::round(y)), ImVec2(right, std::round(y)),
+                Col(t.hairline, alpha * 0.9f), std::max(1.0f, s));
+    const float mid = y + row * 0.5f;
+    const float x = min.x + U(kPad);
+    DrawCaption(dl, ImVec2(x, mid - FontSize(Font::kCaption) * 0.5f), Col(t.text_dim, alpha), "Details");
+    // The chevron: pointing down when folded, up when open.
+    const float cx = x + CaptionWidth("Details") + U(9.0f);
+    const float r = U(3.5f);
+    const float turn = 1.0f - 2.0f * open;  // 1 down, -1 up
+    const ImVec2 pts[3] = {ImVec2(cx - r, mid - r * 0.5f * turn), ImVec2(cx, mid + r * 0.5f * turn),
+                           ImVec2(cx + r, mid - r * 0.5f * turn)};
+    dl->AddPolyline(pts, 3, Col(t.text_dim, alpha), ImDrawFlags_None, std::max(1.0f, 1.4f * s));
+    if (!o.toggle_key.empty()) {
+      const std::string line =
+          "{" + o.toggle_key + "} " + (mode == DebugMode::kDetails ? "Hide" : "More");
+      const float lw = RichLineWidth(Font::kBody, line);
+      DrawRichLine(dl, Font::kBody, ImVec2(right - lw, mid - KeyCapHeight() * 0.5f), alpha, line,
+                   t.text_dim);
+    }
+    y += row;
   }
 };
 
@@ -370,7 +408,8 @@ void DebugWindow::Cycle() {
   switch (s_->mode) {
     case DebugMode::kHidden: SetMode(DebugMode::kCounter); break;
     case DebugMode::kCounter: SetMode(DebugMode::kWindow); break;
-    case DebugMode::kWindow: SetMode(DebugMode::kHidden); break;
+    case DebugMode::kWindow: SetMode(DebugMode::kDetails); break;
+    case DebugMode::kDetails: SetMode(DebugMode::kHidden); break;
   }
 }
 
@@ -389,7 +428,11 @@ bool DebugWindow::Draw(ImGuiIO& io) {
     v = shown ? std::min(1.0f, v + dt / kEnter) : std::max(0.0f, v - dt / kExit);
   };
   step(st.counter_in, st.mode == DebugMode::kCounter);
-  step(st.window_in, st.mode == DebugMode::kWindow);
+  const bool window = st.mode == DebugMode::kWindow || st.mode == DebugMode::kDetails;
+  step(st.window_in, window);
+  st.details_in = st.mode == DebugMode::kDetails
+                      ? std::min(1.0f, st.details_in + dt / kDetailsOpen)
+                      : std::max(0.0f, st.details_in - dt / (kDetailsOpen * 0.75f));
   if (st.mode == DebugMode::kHidden && st.counter_in <= 0.0f && st.window_in <= 0.0f) {
     return false;
   }
@@ -403,12 +446,19 @@ bool DebugWindow::Draw(ImGuiIO& io) {
     st.refreshed_at = now;
     st.shown = live;
     st.extra.clear();
-    if (st.o.extra_rows && st.mode == DebugMode::kWindow) st.o.extra_rows(st.extra);
+    if (st.o.extra_rows && (st.mode == DebugMode::kDetails || st.details_in > 0.0f)) {
+      st.o.extra_rows(st.extra);
+    }
   }
   // Pausing shows at once, not at the next refresh.
   st.shown.seconds_idle = live.seconds_idle;
 
-  float s = st.o.scale > 0.0f ? st.o.scale : std::clamp(io.DisplaySize.y / 1080.0f, 0.75f, 2.5f);
+  // An overlay that grows more slowly than the screen: 0.85 at 1080p, 1.0 at 1440p, 1.2 at
+  // 2160p (pixels per unit), so it stays a small corner of a large display, and readable on a
+  // small one.
+  float s = st.o.scale > 0.0f
+                ? st.o.scale
+                : std::clamp(0.85f * std::sqrt(io.DisplaySize.y / 1080.0f), 0.7f, 2.0f);
   s = std::max(0.3f, std::min(s, (io.DisplaySize.x - 2.0f * kMargin) / st.o.width));
   st.s = s;
   ScaleScope scale(s);
@@ -418,7 +468,7 @@ bool DebugWindow::Draw(ImGuiIO& io) {
     st.DrawCounter(dl, io, shown_alpha(st.counter_in, st.mode == DebugMode::kCounter));
   }
   if (st.window_in > 0.0f) {
-    st.DrawWindow(dl, io, shown_alpha(st.window_in, st.mode == DebugMode::kWindow), live);
+    st.DrawWindow(dl, io, shown_alpha(st.window_in, window), live);
   }
   return true;
 }

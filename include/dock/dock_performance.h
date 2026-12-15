@@ -28,12 +28,12 @@ namespace dock {
 
 // Call once on the UI thread when the drawers exist (ReXApp::OnPostSetup). Registers
 // bind_performance (options.toggle_key, F9 by default), which cycles counter, window and off,
-// and shows what the performance_overlay setting says (0 off, 1 counter, 2 window).
+// and shows what the performance_overlay setting says (0 off, 1 counter, 2 window, 3 window with details).
 // `ui_thread` runs work on the UI thread later.
 void SetupPerformanceOverlay(rex::ui::ImGuiDrawer* drawer, rex::ui::ImmediateDrawer* immediate,
                              std::function<void(std::function<void()>)> ui_thread,
                              DebugWindowOptions options = {});
-// What the key does: off -> counter -> window -> off. UI thread.
+// What the key does: off -> counter -> window -> details -> off. UI thread.
 void CyclePerformanceOverlay();
 // Shows one of them, or nothing (a menu item). UI thread.
 void SetPerformanceOverlay(DebugMode mode);

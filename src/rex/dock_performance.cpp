@@ -18,8 +18,8 @@
 
 REXCVAR_DEFINE_INT32(performance_overlay, 0, "Dock UI",
                      "The performance overlay at launch: 0 off, 1 the frame counter, 2 the window "
-                     "with the frame time graph, pacing and input latency (bind_performance cycles "
-                     "them)");
+                     "with the frame time graph and pacing, 3 the window with its details (input "
+                     "latency and more) open (bind_performance cycles them)");
 
 namespace dock {
 namespace {
@@ -76,13 +76,15 @@ void SetupPerformanceOverlay(rex::ui::ImGuiDrawer* drawer, rex::ui::ImmediateDra
   const std::string key = g_options.toggle_key.empty() ? "F9" : g_options.toggle_key;
   rex::ui::RegisterBind("bind_performance", key,
                         "Cycle the performance overlay: frame counter, then the window with frame "
-                        "times and latency, then off",
+                        "times, then its details (latency and more), then off",
                         [] { CyclePerformanceOverlay(); });
   const int32_t at_launch = REXCVAR_GET(performance_overlay);
   if (at_launch == 1) {
     SetPerformanceOverlay(DebugMode::kCounter);
-  } else if (at_launch >= 2) {
+  } else if (at_launch == 2) {
     SetPerformanceOverlay(DebugMode::kWindow);
+  } else if (at_launch >= 3) {
+    SetPerformanceOverlay(DebugMode::kDetails);
   }
 }
 
@@ -103,7 +105,7 @@ void SetPerformanceOverlay(DebugMode mode) {
   }
   g_window->SetMode(mode);
   // Kept in the setting, so the game's config remembers it whenever the config is saved.
-  const int value = mode == DebugMode::kCounter ? 1 : mode == DebugMode::kWindow ? 2 : 0;
+  const int value = static_cast<int>(mode);  // 0 off, 1 counter, 2 window, 3 details
   rex::cvar::SetFlagByName("performance_overlay", std::to_string(value));
   if (mode != DebugMode::kHidden && !g_dialog) {
     g_dialog = std::make_unique<PerformanceDialog>(g_drawer);
@@ -114,6 +116,7 @@ void CyclePerformanceOverlay() {
   const DebugMode now = g_window ? g_window->mode() : DebugMode::kHidden;
   SetPerformanceOverlay(now == DebugMode::kHidden    ? DebugMode::kCounter
                         : now == DebugMode::kCounter ? DebugMode::kWindow
+                        : now == DebugMode::kWindow  ? DebugMode::kDetails
                                                      : DebugMode::kHidden);
 }
 

@@ -192,30 +192,36 @@ settings at once.
 
 ### Performance overlay
 
-One key (`bind_performance`, F9) cycles it: a frame counter, then the performance window,
-then off. Both sit in the top-left corner.
+One key (`bind_performance`, F9) cycles it: a frame counter, then the performance window, then
+the window with its details open, then off. They sit in the top-left corner by default, at a
+scale that grows with the square root of the screen height (0.85 at 1080p, 1.2 at 2160p), so
+they stay a small corner of a large display.
 
 **Frame counter**: a small glass capsule to play with: the frame rate, the frame time and, with
 frame generation on, the rate on screen ("FG 120"). It turns gold when the game runs more than
 10% under its target, and says Paused when no frames come.
 
-**Performance window**: a glass card for checking how a game runs. It shows:
+**Performance window**: a compact glass card for checking how a game runs. It shows:
 
-- the frame rate and frame time, large;
-- a graph of the last 240 frame times, with a guide at the target. Bars turn gold as frames run
-  late, and frames that miss are fully gold;
-- the frame time range, the 1% low, jitter (the standard deviation of frame times) and pacing
-  against the target: on time (within 2 ms), early, late and missed (1.5 frames or more);
-- input latency, measured: from the first input read after a frame starts to that frame's
-  swap (or to its present, where the host reports presents);
-- with frame generation on, its name, multiplier and the rate on screen.
+- the frame rate and frame time on one line;
+- a short graph of the last 240 frame times, with a guide at the target. Bars turn gold as
+  frames run late, and frames that miss are fully gold;
+- the frame timing: the frame time range, the 1% low and pacing against the target (on time
+  within 2 ms, and the share missed, 1.5 frames or more, or late);
+- with frame generation on, its name, multiplier and the rate on screen;
+- a Details row, like a drop-down's head. The key's next press drops the details open below:
+  jitter (the standard deviation of frame times), the early and late shares, input latency
+  (measured from the first input read after a frame starts to that frame's swap, or to its
+  present where the host reports presents), the rate on screen, and the game's own lines
+  (`extra_rows`, such as GPU time).
 
 The figures change four times a second so they can be read; the graph moves every frame. When
 no frame has come for half a second it says Paused and dims the rate. The window never takes
 the mouse or the keyboard.
 
 `dock::App` gives it to every ReX game, and counts the game's input reads for it. The
-`performance_overlay` setting picks what shows at launch (0 off, 1 the counter, 2 the window);
+`performance_overlay` setting picks what shows at launch (0 off, 1 the counter, 2 the window,
+3 the window with its details);
 F9 changes it too, so the game's config keeps the last choice whenever the config is saved. The game adds one line where it hands each frame to the GPU (its D3D swap hook,
 the function that calls VdSwap), and can say its target:
 

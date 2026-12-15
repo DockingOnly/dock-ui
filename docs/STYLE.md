@@ -125,13 +125,18 @@ letter as plain text in a hint; in a sentence use `PadButtonName` ("Press Triang
   the frame time (dim) and a caption (accent "FG 120" for frame generation, gold "Paused").
   Running under target turns the rate gold and tints the glass with the reward colour. It
   crossfades with the performance window as the key cycles them.
-- **Performance window**: a card in a corner (top left by default, 24 from the edges, 360
-  wide). Accent caption, the frame rate in Display type with a small FPS caption, and the
-  frame time in Title type on the right. Frame generation, when on, is an accent-washed chip
-  with the multiplier and the rate on screen. The graph sits in a glass well: one bar per
-  frame, newest on the right, accent fading down each bar, turning gold toward a missed frame,
-  with a dashed guide at the target. Rows of dim labels and values, hairlines between them;
-  a value that needs a look (high jitter, missed frames) turns gold. "Paused" in gold
-  replaces the target caption when no frames come. It fades in with a short slide from its
-  edge and never takes input.
+- **Performance window**: a compact card in a corner (top left by default, 24 from the edges,
+  260 wide, at a scale that grows with the square root of the screen height: 0.85 at 1080p,
+  1.2 at 2160p, so it stays a small corner of a large display). One line on top: the frame rate in Title type with a small FPS caption, the frame
+  time on the right ("Paused" in gold there when no frames come; the rate turns gold under 90%
+  of the target). Frame generation, when on, is an accent-washed chip with the multiplier and
+  the rate on screen. The graph sits in a short glass well: one bar per frame, newest on the
+  right, accent fading down each bar, turning gold toward a missed frame, with a dashed guide
+  at the target. Then three rows, the frame timing: range, 1% low, pacing. Below a hairline,
+  the details row works like a drop-down's head: a "Details" caption with a chevron, and the
+  key on the right ("More", or "Hide" when open). The key's next press drops the details open
+  (eased out over 0.2 s, rows fading in as the card grows; folding is quicker): jitter, early
+  and late shares, input latency, the rate on screen and the game's own lines. Rows are dim
+  labels and values with hairlines between; a value that needs a look (high jitter, missed
+  frames) turns gold. It fades in with a short slide from its edge and never takes input.
 - **Paused card**: dimmed backdrop + tinted card with a caption, a Display title and a body line.

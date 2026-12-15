@@ -14,7 +14,7 @@
 // dock::perf::InputRead() from its own pad-read hook.
 //
 // The key is the overlay setting ui.bind.<overlay_name> (ui.bind.performance), so players can
-// rebind it like the SDK's own overlays. Each press cycles counter -> window -> off.
+// rebind it like the SDK's own overlays. Each press cycles counter -> window -> details -> off.
 
 #pragma once
 
@@ -47,9 +47,9 @@ struct PerformanceOverlayOptions {
 // Call once, after the UI system exists (on any thread; the start mode is applied on the UI
 // thread). False if the SDK refused the overlay, such as a name already taken.
 bool InstallPerformanceOverlay(rex::ui::IUISystem& ui, PerformanceOverlayOptions options = {});
-// Shows the counter, the window, or nothing (a menu row). UI thread.
+// Shows the counter, the window (details folded or open), or nothing (a menu row). UI thread.
 void SetPerformanceOverlay(DebugMode mode);
-// What the key does: off -> counter -> window -> off. UI thread.
+// What the key does: off -> counter -> window -> details -> off. UI thread.
 void CyclePerformanceOverlay();
 DebugMode PerformanceOverlayMode();
 // Call before the UI system goes.
