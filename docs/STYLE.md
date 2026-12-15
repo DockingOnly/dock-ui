@@ -102,7 +102,9 @@ letter as plain text in a hint; in a sentence use `PadButtonName` ("Press Triang
   scroll with a thin thumb; the sheet's top stays put and its height glides to the section.
   A risky display change shows "Keep? 14" on its row and a gold "Keep this setting?" footer
   with Put back and Keep (accent glass). Changes waiting for a restart say "Restart to apply"
-  in gold on their row, and the subtitle turns gold to count them.
+  in gold on their row, and the subtitle turns gold to count them (with a "Restart now" link
+  when the host can restart). Right after such a change the footer asks "Restart now to apply
+  this change?" with Later and Restart now (accent glass), like the keep prompt.
 - **Status card**: small capsule card (for example the FPS counter), Title value + captions.
   The frame counter is one: the rate in Title type with an FPS caption, then hairline-divided
   the frame time (dim) and a caption (accent "FG 120" for frame generation, gold "Paused").

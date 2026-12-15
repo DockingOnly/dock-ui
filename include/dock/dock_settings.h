@@ -55,7 +55,8 @@ struct SettingRow {
   std::function<void()> press;
 
   // The value takes effect when the game next starts: the row is marked "Next start", and
-  // "Restart to apply" once its value differs from the one the game started with.
+  // "Restart to apply" once its value differs from the one the game started with (and, with
+  // SettingsSheetOptions::restart, the sheet offers to restart).
   bool next_start = false;
   // A change that can leave the screen black or unreadable (window mode, display, resolution):
   // the sheet asks "Keep this setting?" and puts the old value back after 15 s, on B / Esc, or
@@ -91,6 +92,10 @@ struct SettingsSheetOptions {
   // Called when the player closes the sheet (B, Esc, the close button, a click outside, Back and
   // Start together), as the fade-out starts. The host hides its overlay when Draw returns false.
   std::function<void()> on_close;
+  // Restarts the game. Set: a change that waits for the next start asks "Restart now?" in the
+  // footer (A / Enter restarts, B / Esc leaves it for later), and the header's restart line
+  // can be clicked. Null: those changes are only marked, as before.
+  std::function<void()> restart;
   // Extra keyboard hints after the sheet's own, as {key, text}: {"F4", "Every setting"}.
   std::vector<std::pair<std::string, std::string>> key_hints;
   // Width in Dock UI units (pixels at 1080p), and the most rows shown before the list scrolls.
@@ -129,6 +134,12 @@ class SettingsSheet {
 
   // The host's controller this frame (see PadState). Not needed when ImGui has the pads.
   void SetPad(const PadState& pad);
+  // Which hints the footer shows until the next input: the controller's (true) or the
+  // keyboard's. For the host to call after Open with what the player used last, so a sheet
+  // opened from the controller doesn't start with keyboard hints. Any later key, mouse move or
+  // pad press switches them again. The controller's hints are drawn as that controller shows
+  // them (dock_pad.h: ReportPad tells it which one the player is holding).
+  void SetPadHints(bool pad);
   // A key press from a script, handled at the next Draw as if from a controller.
   void Send(SheetInput input);
   // Shows a line in the footer until the next change (a save that failed, say).

@@ -121,6 +121,9 @@ struct SettingsSheet::State {
   int keep_row = -1;
   int keep_prev = -1;
   float keep_until = 0.0f;
+  // A change that waits for the next start was just made: the footer offers to restart now.
+  bool restart_ask = false;
+  bool restarting = false;
   bool closing = false;
   float closed_at = -1.0f;
   bool just_opened = false;
@@ -225,6 +228,17 @@ struct SettingsSheet::State {
       keep_until = float(ImGui::GetTime()) + kKeepSeconds;
       if (next == keep_prev) keep_row = -1;  // back where it started: nothing to keep
     }
+    // A change for the next start: offer to restart now. Changing it back takes the offer away.
+    if (o.restart && r.next_start && status.empty()) restart_ask = PendingCount() > 0;
+  }
+
+  bool Asking() const { return restart_ask && !restarting && o.restart && PendingCount() > 0; }
+  void Restart() {
+    if (restarting || !o.restart) return;
+    restarting = true;
+    restart_ask = false;
+    status = "Restarting...";
+    o.restart();
   }
 
   void RestoreDefaults() {
@@ -302,6 +316,20 @@ struct SettingsSheet::State {
       }
       return;
     }
+    // Offering to restart: A / Enter restarts, B / Esc is "later". Moving on (another row or
+    // section) is "later" too; left and right on the row try another value and keep the offer.
+    if (Asking()) {
+      if (in == SheetInput::kAccept) {
+        Restart();
+        return;
+      }
+      if (in == SheetInput::kClose) {
+        restart_ask = false;
+        return;
+      }
+      if (in != SheetInput::kLeft && in != SheetInput::kRight) restart_ask = false;
+    }
+    if (restarting) return;
     if (sections.empty()) {
       if (in == SheetInput::kClose) Close();
       return;
@@ -412,6 +440,7 @@ struct SettingsSheet::State {
     // Buttons held when the sheet opened act only once let go.
     pad_last &= held;
     const uint16_t down = held & ~pad_last;
+    if (down) pad_hints = true;  // any press, mapped or not, shows the controller's hints
     constexpr uint16_t kDirs = PadState::kUp | PadState::kDown | PadState::kLeft | PadState::kRight;
     uint16_t fire = down;
     if (held & kDirs) {
@@ -498,7 +527,6 @@ struct SettingsSheet::State {
 
   // Arrow pairs are drawn, not typed: at caption size the font's arrows are too small to read.
   static bool IsArrows(std::string_view key) { return key == kUpDown || key == kLeftRight; }
-
   // A key cap ("A", "ESC", the arrow pairs) on a glass chip; returns its width.
   // "pad:B" is a controller button, drawn as the connected controller shows it (dock_pad.h).
   static std::optional<PadButton> PadKey(std::string_view key) {
@@ -606,9 +634,20 @@ struct SettingsSheet::State {
     y += FontSize(Font::kDisplay) * 1.3f + U(4.0f);
     // Changes waiting for a restart are said once, here, where the player looks first.
     if (const int pending = PendingCount()) {
-      Text(dl, Font::kBody, ImVec2(min.x + U(kPad), y), t.reward,
-           pending == 1 ? std::string("Restart the game to apply 1 change.")
-                        : "Restart the game to apply " + std::to_string(pending) + " changes.");
+      std::string line = pending == 1
+                             ? std::string("Restart the game to apply 1 change.")
+                             : "Restart the game to apply " + std::to_string(pending) + " changes.";
+      bool hovered = false;
+      if (o.restart && !restarting) {
+        // The line is a button too: a click (or the footer's offer) restarts now.
+        line += "  Restart now";
+        const ImVec2 size = MeasureText(Font::kBody, line);
+        ImGui::SetCursorScreenPos(ImVec2(min.x + U(kPad), y));
+        if (ImGui::InvisibleButton("##restart", size) && !closing && !Keeping()) Restart();
+        hovered = ImGui::IsItemHovered();
+      }
+      Text(dl, Font::kBody, ImVec2(min.x + U(kPad), y), hovered ? AccentText(t.accent) : t.reward,
+           line);
     } else {
       Text(dl, Font::kBody, ImVec2(min.x + U(kPad), y), t.text_dim, o.subtitle);
     }
@@ -820,8 +859,12 @@ struct SettingsSheet::State {
         }
       }
     }
-    ImGui::PopClipRect();
+    // Both pushes went on this window's draw list. ImGui::PopClipRect sets the window's clip (what
+    // hovering and clicks test against) from what is left on that list, so it goes last: popped
+    // first, it left the list's rect as the window's clip, and nothing drawn after the list (the
+    // footer's Restart now, Later and Restore defaults) could be clicked.
     dl->PopClipRect();
+    ImGui::PopClipRect();
 
     // A thin scroll thumb right of the list when it scrolls.
     if (most > 0.0f) {
@@ -842,17 +885,31 @@ struct SettingsSheet::State {
 
   // "Keep this setting?" with Keep and Put back, each a key cap and a word, both clickable.
   void DrawKeepPrompt(ImDrawList* dl, ImVec2 min, ImVec2 max, float cy, float lh, float now) {
-    const Theme& t = GetTheme();
     const int left = int(std::ceil(std::max(0.0f, keep_until - now)));
     const std::string ask = "Keep this setting? Going back in " + std::to_string(left) + " s";
+    DrawAsk(dl, min, max, cy, lh, ask, "Put back", "Keep", [this] { Revert("Put back as it was"); },
+            [this] { Keep(); });
+  }
+
+  void DrawRestartPrompt(ImDrawList* dl, ImVec2 min, ImVec2 max, float cy, float lh) {
+    DrawAsk(dl, min, max, cy, lh, "Restart now to apply this change?", "Later", "Restart now",
+            [this] { restart_ask = false; }, [this] { Restart(); });
+  }
+
+  // A question in the footer, with the answers as buttons on the right: B / Esc for `no`,
+  // A / Enter (accent glass) for `yes`.
+  template <typename No, typename Yes>
+  void DrawAsk(ImDrawList* dl, ImVec2 min, ImVec2 max, float cy, float lh, const std::string& ask,
+               const char* no_text, const char* yes_text, No no, Yes yes) {
+    const Theme& t = GetTheme();
     const float cap_h = FontSize(Font::kCaption) + U(10.0f);
     struct Choice {
       const char* cap;
       const char* text;
       bool keep;
     };
-    const Choice choices[] = {{pad_hints ? "pad:B" : "Esc", "Put back", false},
-                              {pad_hints ? "pad:A" : "Enter", "Keep", true}};
+    const Choice choices[] = {{pad_hints ? "pad:B" : "Esc", no_text, false},
+                              {pad_hints ? "pad:A" : "Enter", yes_text, true}};
     float right = max.x - U(kPad);
     for (const Choice& c : choices) {
       const float w = CapWidth(c.cap) + U(6.0f) + MeasureText(Font::kBody, c.text).x + U(28.0f);
@@ -881,9 +938,9 @@ struct SettingsSheet::State {
       if (clicked && !closing) {
         pad_hints = false;
         if (c.keep) {
-          Keep();
+          yes();
         } else {
-          Revert("Put back as it was");
+          no();
         }
       }
       x += w;
@@ -901,6 +958,10 @@ struct SettingsSheet::State {
 
     if (Keeping()) {
       DrawKeepPrompt(dl, min, max, cy, lh, now);
+      return;
+    }
+    if (Asking()) {
+      DrawRestartPrompt(dl, min, max, cy, lh);
       return;
     }
 
@@ -993,6 +1054,7 @@ void SettingsSheet::Open(std::string_view section) {
   st.tab_x = -1.0f;
   st.height = -1.0f;
   st.confirm_until = 0.0f;
+  st.restart_ask = false;
   st.status.clear();
   st.sent.clear();
   st.pad_last = 0xFFFF;
@@ -1005,6 +1067,7 @@ void SettingsSheet::Open(std::string_view section) {
 void SettingsSheet::Close() { s_->Close(); }
 bool SettingsSheet::closing() const { return s_->closing; }
 void SettingsSheet::SetPad(const PadState& pad) { s_->pad = pad; }
+void SettingsSheet::SetPadHints(bool pad) { s_->pad_hints = pad; }
 void SettingsSheet::Send(SheetInput input) { s_->sent.push_back(input); }
 void SettingsSheet::SetStatus(std::string text) { s_->status = std::move(text); }
 
