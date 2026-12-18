@@ -27,8 +27,11 @@
 - [x] No banding: every soft gradient blends per vertex instead of stacked layers (Dec 12 2026)
 - [x] In-game panels take the launcher's accent (`dock-theme.ini`, `dock::LauncherAccent`)
 - [x] Every game on Dock UI's current main (`tools/sync-games.ps1`, post-commit hook)
-- [ ] Settings rows for the ReX layer's SDK: a `dock::App` option that opens the sheet with the
-      SDK's common video/audio/controller settings, so a game gets a menu with no code
+- [x] NHL Legacy's settings menu for the ReX layer's SDK: `AppOptions::settings_menu` opens it on
+      F1 or Back + Start, with the SDK's common settings in NHL Legacy's rows and words, saved to
+      the game's .toml, and a restart for "Next start" changes (`dock_settings_menu.h`; Dec 18 2026)
+- [ ] A safe start for the menu's "Next start" video rows: put them back after a launch that
+      never reaches `AppOptions::ready` (nbajam's video.pending does this for its own rows)
 - [ ] Key rebinding rows (press a key to bind) in the sheet
 - [x] Controller prompts that match the pad (`dock_pad.h`, `{pad:A}`): Xbox, PlayStation and
       Nintendo glyphs across the sheet, the achievements panel and toasts (Dec 13 2026)

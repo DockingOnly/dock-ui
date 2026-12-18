@@ -38,6 +38,7 @@ target_sources(dock_ui_rex INTERFACE
     ${CMAKE_CURRENT_SOURCE_DIR}/src/rex/dock_achievements.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/rex/dock_app.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/rex/dock_performance.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/rex/dock_settings_menu.cpp
 )
 target_link_libraries(dock_ui_rex INTERFACE dock_ui)
 

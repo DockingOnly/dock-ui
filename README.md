@@ -13,7 +13,7 @@ ones get it back-ported (see [ROADMAP.md](ROADMAP.md)).
 | Layer | Path | Needs | Gives you |
 |---|---|---|---|
 | Core | `include/dock/dock_ui.h`, `dock_settings.h`, `dock_pad.h`, `dock_perf.h`, `dock_debug_window.h`, `src/core` | ImGui | Theme, fonts, glass card/chip, ring, badges, key caps, controller button prompts that match the pad, easing and spring; the in-game PC settings sheet; the performance overlay (frame counter and window) and the frame timing behind it |
-| ReX | `include/dock/dock_app.h`, `dock_toasts.h`, `dock_achievements.h`, `dock_performance.h`, `src/rex` | ReXGlue SDK | One-step setup (`dock::App`), stacked toasts, achievement unlock toasts, the achievements panel with controller support, the performance overlay on F9 |
+| ReX | `include/dock/dock_app.h`, `dock_toasts.h`, `dock_achievements.h`, `dock_performance.h`, `dock_settings_menu.h`, `src/rex` | ReXGlue SDK | One-step setup (`dock::App`), stacked toasts, achievement unlock toasts, the achievements panel with controller support, the performance overlay on F9, the settings menu on F1 (the SDK's common settings, saved to the game's .toml) |
 | ReX 0.13 | `include/dock/rex13/dock_performance.h`, `src/rex13` | ReXGlue SDK 0.13 | The performance overlay on F9, as an SDK 0.13 overlay |
 | WPF | `wpf/Dock.Wpf` (library) | .NET 8 WPF | Launcher glass cards, buttons and type matching the in-game glass, live accent switch, real backdrop blur, the achievements page and toasts |
 
@@ -56,7 +56,8 @@ class MyGameApp : public dock::App {
 ```
 
 `dock::App` uses these hooks: `OnPostSetup`, `OnPreLaunchModule`, `OnConfigureFonts`,
-`OnShutdown`, `CreateAchievementsOverlay`, `CreateAchievementNotificationDialog`. If the game
+`OnShutdown`, `OnFinalizePaths`, `CreateAchievementsOverlay`,
+`CreateAchievementNotificationDialog`. If the game
 overrides one of them too, it calls `dock::App`'s version first:
 
 ```cpp
@@ -67,9 +68,10 @@ void OnPostSetup() override {
 ```
 
 `AppOptions` (the last constructor argument) turns the panel or unlock toasts off, holds toasts
-until the first frame (`ready`), and names a fonts folder the game ships (`font_dir`). The game
-also gets `ToggleAchievements()`, `CyclePerformance()` and `SetPerformance()` (for menu items), `RunOnUiThread()` and
-`SetDockTheme()`.
+until the first frame (`ready`), names a fonts folder the game ships (`font_dir`), and turns on
+the settings menu (`settings_menu`, see [Settings menu](#settings-menu)). The game also gets
+`ToggleAchievements()`, `ToggleSettings()`, `CyclePerformance()` and `SetPerformance()` (for
+menu items), `RunOnUiThread()` and `SetDockTheme()`.
 
 A game that can't change its base class can call the pieces itself (`dock::SetupToasts`,
 `dock::ShowAchievement`, `dock::AchievementsPanel`, ...): `src/rex/dock_app.cpp` is the recipe.
@@ -189,6 +191,62 @@ For tests, `sheet.Send(dock::SheetInput::kDown)` presses a key as a controller w
 NHL Legacy's F1 menu (`src/nhllegacy_menu.cpp` in nhl-legacy-recomp) is where it started; its
 rows map SDK 0.13 settings (`rex::SettingsRegistry`) to choices, a choice setting one or more
 settings at once.
+
+### Settings menu
+
+A ReX game on `dock::App` gets NHL Legacy's settings menu with one option:
+
+```cpp
+dock::App(ctx, "mygame", PPCImageConfig, theme, {.settings_menu = true})
+```
+
+F1 (`bind_settings_menu`), or Back and Start held together for a second on a controller, opens
+the settings sheet with the SDK's common settings. They are NHL Legacy's rows (`nhllegacy_menu.cpp`)
+wherever this SDK has the setting, in the same words and sections:
+
+| Section | Rows |
+|---|---|
+| Display | Window mode (asks to be kept), Display (with more than one), VSync, Picture shape, Upscaling, Performance overlay |
+| Graphics | Render resolution (720p, 1440p, 2160p), Anti-aliasing (FXAA), Multisampling, Texture filtering |
+| Performance | Graphics readback, Prepare shaders in the background |
+| Audio | Mute |
+| Controls | Keyboard as a controller, Mouse as the right stick, Mouse sensitivity |
+| Diagnostics | Open the logs folder, Share logs (when `Share Logs.cmd` is beside the game) |
+
+Each change is saved to the game's settings file (`<game>.toml` beside the executable) at once.
+Only the setting's own line is written; the rest of the file stays as it was. A setting the SDK
+reads only at launch (Display, Upscaling, Render resolution, Multisampling, FXAA) is marked
+"Next start": the choice is saved and the running value stays until the game restarts.
+The sheet offers to restart now (`App::RestartGame` on Windows: the same command line, the new run
+waiting for this one to end). A setting given on the command line or by the environment shows as
+"Set at launch". Restore defaults takes each row's lines out of the file. A row whose setting
+this SDK doesn't have is left out. The footer points to the SDK's own window (F4) for every other
+setting.
+
+Where it differs from NHL Legacy, the SDK is why: there are no Volume, dead zone, vibration or
+background rows because SDK 0.10 has no such settings. There is no Window size row because this
+SDK also gives `window_width` and `window_height` to the game as its video mode. The game's own
+rows (NHL Legacy's frame rate, refresh rate and so on) stay in the game.
+
+A game adds its own rows the same way NHL Legacy writes them: a choice sets one or more
+settings, and can run a step after. Rows of any other kind come from `rows`:
+
+```cpp
+{.settings_menu = true,
+ .settings = {
+     .settings = {{.section = "Game", .label = "Intro",
+                   .help = "Skip goes straight to the title screen.",
+                   .choices = {{"Play", {{"skip_intro", "false"}}},
+                               {"Skip", {{"skip_intro", "true"}}}}}},
+ }}
+```
+
+`next_start`, `confirm` and `restart_if` work as in NHL Legacy's rows. To put the game's sections
+first, set `sdk_settings = false` and list `dock::SdkSettings()` in `settings` where they belong.
+While the menu shows, the game is told a system screen is up (`XN_SYS_UI`), as with the
+achievements panel. A game that wires Dock UI by hand calls `dock::SetupSettingsMenu` and
+`dock::ShutdownSettingsMenu` (`<dock/dock_settings_menu.h>`). The menu is off by default, so a game
+with its own menu on F1 keeps it.
 
 ### Performance overlay
 

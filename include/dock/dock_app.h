@@ -16,6 +16,9 @@
 // That gives the game the Dock UI fonts, toasts (dock::ShowNotice from anywhere), achievement
 // unlock toasts, the achievements panel (with controller support), the performance overlay
 // (F9: a frame counter, then a window with frame times and latency) and clean shutdown.
+// `.settings_menu = true` adds the settings menu (F1): the SDK's display, graphics, audio and
+// controls settings in Dock UI's settings sheet, saved to the game's settings file
+// (dock_settings_menu.h).
 //
 // The performance overlay needs one line from the game: dock::perf::FrameSwapped() where it
 // hands each frame to the GPU (its D3D swap hook). Input reads are counted for it here.
@@ -33,11 +36,13 @@
 #include <filesystem>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string_view>
 
 #include <rex/rex_app.h>
 
 #include <dock/dock_debug_window.h>
+#include <dock/dock_settings_menu.h>
 #include <dock/dock_ui.h>
 
 namespace dock {
@@ -58,6 +63,12 @@ struct AppOptions {
   bool performance_window = true;
   // Its corner, history, extra rows and so on. toggle_key is the bind's default key.
   DebugWindowOptions performance;
+  // The settings menu on bind_settings_menu (F1 by default): the SDK's common settings in the
+  // settings sheet, each change saved to the game's settings file at once.
+  bool settings_menu = false;
+  // The game's own settings for it, its key, and how the game restarts for "Next start" changes
+  // (left empty: App::RestartGame, on Windows).
+  SettingsMenuOptions settings;
 };
 
 class App : public rex::ReXApp {
@@ -74,8 +85,12 @@ class App : public rex::ReXApp {
   void OnPreLaunchModule() override;
   // The theme and Dock UI's fonts (runs again when the UI scale changes).
   void OnConfigureFonts(ImFontAtlas* atlas) override;
-  // Drops the toasts and the performance overlay before the drawers go.
+  // Drops the toasts, the settings menu and the performance overlay before the drawers go.
   void OnShutdown() override;
+  // Notes the settings file, for the settings menu to save to.
+  std::optional<rex::PathConfig> OnFinalizePaths(const rex::PathConfig& defaults,
+                                                 std::function<void(rex::PathConfig)> resume)
+      override;
   std::unique_ptr<rex::ui::ImGuiDialog> CreateAchievementsOverlay() override;
   std::unique_ptr<rex::ui::AchievementNotificationDialog> CreateAchievementNotificationDialog()
       override;
@@ -85,6 +100,13 @@ class App : public rex::ReXApp {
   // Opens the achievements panel, or closes it if open (from a game menu item, say). Safe
   // from any thread.
   void ToggleAchievements();
+  // Opens the settings menu, or closes it if open (needs AppOptions::settings_menu). Safe from
+  // any thread.
+  void ToggleSettings();
+  // Starts the game again with the same command line and ends this run, as closing the window
+  // does (settings are saved as they change). The new run waits for this one to end before it
+  // starts. Windows only; elsewhere it does nothing. Safe from any thread.
+  void RestartGame();
   // The performance overlay: what its key does (counter, window, off), or a mode of its own.
   // Safe from any thread.
   void CyclePerformance();
@@ -98,6 +120,7 @@ class App : public rex::ReXApp {
  private:
   Theme theme_;
   AppOptions options_;
+  std::filesystem::path config_path_;
 };
 
 }  // namespace dock
