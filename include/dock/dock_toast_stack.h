@@ -45,6 +45,9 @@ class ToastStack {
   void Push(Unlock unlock);
   bool Empty() const;
   void Clear();
+  // Seconds from any fixed point, for the toasts' timing. Null (the default): the steady clock, so
+  // toasts keep time while the game stalls. Tests pass ImGui::GetTime. Before the first Draw.
+  void SetClock(std::function<double()> clock);
 
   // Draws the toasts into the foreground. `ready`: whether the game has shown its first frame
   // (until then toasts wait, so none is spent on a black window). `icon` gives an unlock's icon
@@ -62,6 +65,7 @@ class ToastStack {
   };
   mutable std::mutex mutex_;
   std::deque<Item> items_;
+  std::function<double()> clock_;
 
   static float Seconds(const Item& item);
   static void DrawNotice(ImDrawList* dl, const Item& item, ImVec2 min, float life);

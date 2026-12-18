@@ -23,6 +23,8 @@
 
 #include <dock/dock_settings_menu.h>
 
+#include <dock/dock_config_file.h>
+
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -227,92 +229,16 @@ void BroadcastSystemUi(bool up) {
 std::mutex g_file_mutex;  // g_config_path, and writes to it
 std::filesystem::path g_config_path;
 
-std::string_view Trim(std::string_view s) {
-  const size_t start = s.find_first_not_of(" \t");
-  if (start == std::string_view::npos) {
-    return {};
-  }
-  const size_t end = s.find_last_not_of(" \t\r");
-  return s.substr(start, end - start + 1);
-}
-
-// Whether a line sets `key` at the top level ("key = ...").
-bool SetsKey(std::string_view line, std::string_view key) {
-  line = Trim(line);
-  if (!line.starts_with(key)) {
-    return false;
-  }
-  line.remove_prefix(key.size());
-  line = Trim(line);
-  return line.starts_with('=');
-}
-
-// Writes `key = toml_value` into the settings file (replacing the key's top-level line, else
-// adding one above the file's first [table], where it would read as that table's), or removes
-// the key's line (no value). The rest of the file is left alone. Returns whether it was written.
+// Writes `key = toml_value` into the settings file, or removes the key's line (no value): see
+// dock::WriteTomlLine. Returns whether it was written.
 bool WriteConfigLine(std::string_view key, std::optional<std::string_view> toml_value) {
   std::lock_guard lock(g_file_mutex);
   if (g_config_path.empty()) {
     return false;
   }
-  std::vector<std::string> lines;
-  bool crlf = false;
-  if (std::ifstream in(g_config_path, std::ios::binary); in) {
-    for (std::string l; std::getline(in, l);) {
-      if (!l.empty() && l.back() == '\r') {
-        crlf = true;
-        l.pop_back();
-      }
-      lines.push_back(std::move(l));
-    }
-  }
-  const std::string line = toml_value ? std::string(key) + " = " + std::string(*toml_value) : "";
-  bool replaced = !toml_value;  // removing: nothing to add
-  size_t first_table = lines.size();
-  std::vector<std::string> out;
-  out.reserve(lines.size() + 1);
-  for (size_t i = 0; i < lines.size(); ++i) {
-    if (first_table == lines.size() && Trim(lines[i]).starts_with('[')) {
-      first_table = i;
-    }
-    if (i < first_table && SetsKey(lines[i], key)) {
-      if (!replaced) {
-        out.push_back(line);
-        replaced = true;
-      }
-      continue;  // a later duplicate, or the line being removed
-    }
-    out.push_back(lines[i]);
-  }
-  if (!replaced) {
-    // Above the first table (and the blank lines before it), else at the end.
-    size_t at = std::min(first_table, out.size());
-    while (at > 0 && Trim(out[at - 1]).empty()) {
-      --at;
-    }
-    out.insert(out.begin() + static_cast<std::ptrdiff_t>(at), line);
-  }
-
-  const auto temp = std::filesystem::path(g_config_path).concat(".tmp");
-  {
-    std::ofstream file(temp, std::ios::binary | std::ios::trunc);
-    if (!file) {
-      REXLOG_WARN("settings menu: can't write {}", temp.string());
-      return false;
-    }
-    for (const auto& l : out) {
-      file << l << (crlf ? "\r\n" : "\n");
-    }
-    if (!file) {
-      REXLOG_WARN("settings menu: can't write {}", temp.string());
-      return false;
-    }
-  }
-  std::error_code ec;
-  std::filesystem::rename(temp, g_config_path, ec);
-  if (ec) {
-    REXLOG_WARN("settings menu: can't replace {}: {}", g_config_path.string(), ec.message());
-    std::filesystem::remove(temp, ec);
+  std::string problem;
+  if (!WriteTomlLine(g_config_path, key, toml_value, &problem)) {
+    REXLOG_WARN("settings menu: {}", problem);
     return false;
   }
   return true;

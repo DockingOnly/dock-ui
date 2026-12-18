@@ -28,6 +28,7 @@ target_sources(dock_ui INTERFACE
     ${CMAKE_CURRENT_SOURCE_DIR}/src/core/dock_debug_window.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/core/dock_pad.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/core/dock_toast_stack.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/core/dock_config_file.cpp
 )
 target_include_directories(dock_ui INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_compile_features(dock_ui INTERFACE cxx_std_20)
@@ -54,6 +55,14 @@ target_sources(dock_ui_rex13 INTERFACE
     ${CMAKE_CURRENT_SOURCE_DIR}/src/rex13/dock_toasts.cpp
 )
 target_link_libraries(dock_ui_rex13 INTERFACE dock_ui)
+
+# Tests of the core's logic (tests/), on by default only when Dock UI is built on its own:
+#   cmake -S . -B out/tests && cmake --build out/tests && ctest --test-dir out/tests
+option(DOCK_UI_TESTS "Build Dock UI's tests" ${PROJECT_IS_TOP_LEVEL})
+if(DOCK_UI_TESTS)
+    enable_testing()
+    add_subdirectory(tests)
+endif()
 
 # Dock UI's bundled font (Inter, SIL Open Font License; fonts/OFL.txt). Copies it into a
 # dock-fonts folder next to the game's executable, where AddFonts looks for it. On Windows

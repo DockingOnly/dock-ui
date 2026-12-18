@@ -472,6 +472,23 @@ git config core.hooksPath tools/hooks
 
 The hook only moves checkouts; commit the pointer in a game (or run `-Commit`) once it builds.
 
+## Tests
+
+`tests/dock_tests.cpp` checks the core's logic without a game or a window: the settings sheet
+(stepping and its ends, "Keep this setting?" going back after 15 s, Restart now and `restart_if`,
+Restore defaults, the controller), the toast stack (waiting for the first frame, three at a time)
+and the settings-file writer (`dock::WriteTomlLine`). Built on its own, Dock UI builds them;
+inside a game they stay off (`DOCK_UI_TESTS`).
+
+```powershell
+cmake -S . -B out/tests -DDOCK_UI_IMGUI_DIR=E:/Dev/rexglue-sdk/thirdparty/imgui
+cmake --build out/tests
+ctest --test-dir out/tests --output-on-failure
+```
+
+Without `DOCK_UI_IMGUI_DIR`, ImGui 1.92.5 is fetched from GitHub. Time in the tests moves by the
+frames they draw, so the 15 s waits take no real time; the whole run takes about two seconds.
+
 ## Known limits
 
 - In game, real blur needs the SDK patch in `patches/rexglue` (D3D12 only for now). Without it,

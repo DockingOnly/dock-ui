@@ -174,6 +174,11 @@ void ToastStack::DrawNotice(ImDrawList* dl, const Item& item, ImVec2 min, float 
   DrawTimeBar(dl, min, max, 1.0f - life / n.seconds, color, alpha);
 }
 
+void ToastStack::SetClock(std::function<double()> clock) {
+  std::lock_guard lock(mutex_);
+  clock_ = std::move(clock);
+}
+
 void ToastStack::Push(Notice notice) {
   Item item;
   item.notice = std::move(notice);
@@ -202,8 +207,8 @@ void ToastStack::Clear() {
 
 bool ToastStack::Draw(ImGuiIO& io, bool ready,
                       const std::function<ImTextureID(const Unlock&)>& icon) {
-  const float now = Now();
   std::lock_guard lock(mutex_);
+  const float now = clock_ ? float(clock_()) : Now();
 
   // Start the first few; a toast that came up together with another waits a beat.
   float last_start = -1.0f;
