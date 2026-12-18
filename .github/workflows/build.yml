@@ -1,0 +1,66 @@
+# Dock UI's build check, on every push and pull request:
+# - the core and its tests (tests/dock_tests.cpp) on Linux (GCC, clang) and Windows (MSVC), with
+#   Dock UI's own files built warnings-as-errors;
+# - the launcher library (wpf/Dock.Wpf).
+# The ReX layers need a built ReXGlue SDK with the games' patches, which only the game machines
+# have: they are checked by building a game (README: Keeping every game current).
+name: Build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  core:
+    name: Core and tests (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Linux, GCC
+            os: ubuntu-latest
+            cxx: g++
+          - name: Linux, clang
+            os: ubuntu-latest
+            cxx: clang++
+          - name: Windows, MSVC
+            os: windows-latest
+            cxx: ""
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Ninja
+        if: runner.os == 'Linux'
+        run: sudo apt-get update -q && sudo apt-get install -y -q ninja-build
+
+      - name: Configure
+        shell: bash
+        run: |
+          args=(-S . -B out/tests -DDOCK_UI_TESTS=ON -DDOCK_UI_WARNINGS_AS_ERRORS=ON)
+          if [ -n "${{ matrix.cxx }}" ]; then
+            args+=(-G Ninja -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_COMPILER=${{ matrix.cxx }})
+          fi
+          cmake "${args[@]}"
+
+      - name: Build
+        run: cmake --build out/tests --config Debug
+
+      - name: Test
+        run: ctest --test-dir out/tests -C Debug --output-on-failure
+
+  launcher:
+    name: Launcher library (WPF)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Build
+        run: dotnet build wpf/Dock.Wpf/Dock.Wpf.csproj -c Release -warnaserror

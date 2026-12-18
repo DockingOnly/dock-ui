@@ -32,3 +32,14 @@ if(WIN32)
     # As the games' builds have it: the CRT's getenv warnings off.
     target_compile_definitions(dock_ui_tests PRIVATE _CRT_SECURE_NO_WARNINGS)
 endif()
+
+# The build check (.github/workflows/build.yml) turns Dock UI's own warnings into errors. ImGui is
+# built as it comes.
+option(DOCK_UI_WARNINGS_AS_ERRORS "Dock UI's files with warnings as errors" OFF)
+if(DOCK_UI_WARNINGS_AS_ERRORS)
+    if(MSVC)
+        target_compile_options(dock_ui_tests PRIVATE /W3 /WX)
+    else()
+        target_compile_options(dock_ui_tests PRIVATE -Wall -Werror)
+    endif()
+endif()
