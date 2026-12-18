@@ -6,13 +6,14 @@
 #
 #   add_subdirectory(thirdparty/dock-ui)
 #   target_link_libraries(mygame PRIVATE dock_ui_rex)   # ReX games: toasts + achievements panel
-#   target_link_libraries(mygame PRIVATE dock_ui_rex13) # ReX SDK 0.13 games: performance overlay
+#   target_link_libraries(mygame PRIVATE dock_ui_rex13) # ReX SDK 0.13 games: settings menu, toasts, performance overlay
 #   target_link_libraries(mygame PRIVATE dock_ui)       # any ImGui host: drawing kit + settings sheet
 #   dock_ui_copy_fonts(mygame)                          # Inter in dock-fonts, for non-Windows
 #
 # Game code includes <dock/dock_ui.h>, <dock/dock_settings.h>, <dock/dock_toasts.h>,
 # <dock/dock_achievements.h>, <dock/dock_perf.h>, <dock/dock_pad.h>, <dock/dock_debug_window.h>, <dock/dock_performance.h>,
-# <dock/rex13/dock_performance.h>.
+# <dock/dock_toast_stack.h>, <dock/rex13/dock_performance.h>, <dock/rex13/dock_settings_menu.h>,
+# <dock/rex13/dock_toasts.h>.
 
 cmake_minimum_required(VERSION 3.25)
 project(dock_ui LANGUAGES CXX)
@@ -26,6 +27,7 @@ target_sources(dock_ui INTERFACE
     ${CMAKE_CURRENT_SOURCE_DIR}/src/core/dock_perf.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/core/dock_debug_window.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/core/dock_pad.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/core/dock_toast_stack.cpp
 )
 target_include_directories(dock_ui INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_compile_features(dock_ui INTERFACE cxx_std_20)
@@ -42,11 +44,14 @@ target_sources(dock_ui_rex INTERFACE
 )
 target_link_libraries(dock_ui_rex INTERFACE dock_ui)
 
-# ReX layer for SDK 0.13 (rex::app::TitleApp, IUISystem): the performance overlay on a key.
+# ReX layer for SDK 0.13 (rex::app::TitleApp, IUISystem): the performance overlay on a key, the
+# settings menu and toasts (notices; unlocks keep the SDK's own toast there).
 # Games on 0.13 link this instead of dock_ui_rex, whose pieces need SDK 0.10.
 add_library(dock_ui_rex13 INTERFACE)
 target_sources(dock_ui_rex13 INTERFACE
     ${CMAKE_CURRENT_SOURCE_DIR}/src/rex13/dock_performance.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/rex13/dock_settings_menu.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/rex13/dock_toasts.cpp
 )
 target_link_libraries(dock_ui_rex13 INTERFACE dock_ui)
 

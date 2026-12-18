@@ -100,6 +100,8 @@ DebugMode PerformanceOverlayMode() {
   return g_window ? g_window->mode() : DebugMode::kHidden;
 }
 
+bool PerformanceOverlayInstalled() { return g_ui != nullptr; }
+
 bool InstallPerformanceOverlay(rex::ui::IUISystem& ui, PerformanceOverlayOptions options) {
   g_options = std::move(options);
   g_name = g_options.overlay_name;

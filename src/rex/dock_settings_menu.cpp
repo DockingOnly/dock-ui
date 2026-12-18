@@ -85,13 +85,13 @@ std::string BoundKey(std::string_view bind, std::string fallback) {
   return key.empty() ? fallback : key;
 }
 
-CvarChoice On(std::string_view cvar) { return {"On", {{std::string(cvar), "true"}}}; }
-CvarChoice Off(std::string_view cvar) { return {"Off", {{std::string(cvar), "false"}}}; }
+SdkChoice On(std::string_view cvar) { return {"On", {{std::string(cvar), "true"}}}; }
+SdkChoice Off(std::string_view cvar) { return {"Off", {{std::string(cvar), "false"}}}; }
 
 // Which display the game opens on: monitor counts the displays from 1, in the order the system
 // lists them; 0 is the system's choice. Only with more than one display.
-std::vector<CvarChoice> MonitorChoices() {
-  std::vector<CvarChoice> out;
+std::vector<SdkChoice> MonitorChoices() {
+  std::vector<SdkChoice> out;
 #ifdef _WIN32
   const int count = GetSystemMetrics(SM_CMONITORS);
   if (count > 1) {
@@ -106,8 +106,8 @@ std::vector<CvarChoice> MonitorChoices() {
 
 }  // namespace
 
-std::vector<CvarSetting> SdkSettings() {
-  std::vector<CvarSetting> rows;
+std::vector<SdkSetting> SdkSettings() {
+  std::vector<SdkSetting> rows;
   const char* s = "Display";
   rows.push_back({s, "Window mode",
                   "Fullscreen covers the display. Window runs in a normal window you can move "
@@ -326,7 +326,7 @@ std::string CouldntSave() {
 // --- The rows ----------------------------------------------------------------------------
 
 struct Row {
-  CvarSetting s;
+  SdkSetting s;
   bool next_start = false;
   int pending = -1;    // next start: the choice saved for next time
   int requested = -1;  // now: the choice asked for, until the UI thread sets it
@@ -370,7 +370,7 @@ bool Same(const std::string& a, const std::string& b) {
 }
 
 // The choice whose every setting has its value now (what the game runs with), else -1.
-int Running(const CvarSetting& s) {
+int Running(const SdkSetting& s) {
   for (size_t i = 0; i < s.choices.size(); ++i) {
     bool all = true;
     for (const auto& [cvar, value] : s.choices[i].sets) {
@@ -384,7 +384,7 @@ int Running(const CvarSetting& s) {
 }
 
 // The choice whose every setting is at its default, else -1.
-int Defaults(const CvarSetting& s) {
+int Defaults(const SdkSetting& s) {
   for (size_t i = 0; i < s.choices.size(); ++i) {
     bool all = true;
     for (const auto& [cvar, value] : s.choices[i].sets) {
@@ -424,8 +424,8 @@ std::string Toml(const std::string& cvar, std::string_view value) {
 }
 
 // Set on the command line or by the environment: the menu shows the value but can't change it.
-bool Locked(const CvarSetting& s) {
-  for (const CvarChoice& c : s.choices) {
+bool Locked(const SdkSetting& s) {
+  for (const SdkChoice& c : s.choices) {
     for (const auto& [cvar, value] : c.sets) {
       const rex::cvar::Source source = rex::cvar::GetFlagSource(cvar);
       if (source == rex::cvar::Source::kCommandLine ||
@@ -437,11 +437,11 @@ bool Locked(const CvarSetting& s) {
   return false;
 }
 
-bool WaitsForRestart(const CvarSetting& s) {
+bool WaitsForRestart(const SdkSetting& s) {
   if (s.next_start) {
     return true;
   }
-  for (const CvarChoice& c : s.choices) {
+  for (const SdkChoice& c : s.choices) {
     for (const auto& [cvar, value] : c.sets) {
       const rex::cvar::FlagEntry* info = rex::cvar::GetFlagInfo(cvar);
       if (info && info->lifecycle != rex::cvar::Lifecycle::kHotReload) {
@@ -457,7 +457,7 @@ void BuildRows() {
     return;
   }
   g_rows_built = true;
-  std::vector<CvarSetting> settings;
+  std::vector<SdkSetting> settings;
   if (g_options.sdk_settings) {
     settings = SdkSettings();
   }
@@ -465,7 +465,7 @@ void BuildRows() {
   for (auto& setting : settings) {
     // A setting this build of the SDK doesn't have (another renderer, say): no row.
     bool known = !setting.choices.empty();
-    for (const CvarChoice& c : setting.choices) {
+    for (const SdkChoice& c : setting.choices) {
       for (const auto& [cvar, value] : c.sets) {
         known = known && rex::cvar::GetFlagInfo(cvar) != nullptr;
       }
@@ -481,7 +481,7 @@ void BuildRows() {
 }
 
 // Writes a choice's settings into the file. Returns an empty string, or what went wrong.
-std::string Save(const CvarChoice& choice) {
+std::string Save(const SdkChoice& choice) {
   bool ok = true;
   for (const auto& [cvar, value] : choice.sets) {
     ok = WriteConfigLine(cvar, Toml(cvar, value)) && ok;
@@ -496,7 +496,7 @@ void ApplyLater(size_t index, int choice) {
       return;
     }
     Row& row = g_rows[index];
-    const CvarChoice& c = row.s.choices[choice];
+    const SdkChoice& c = row.s.choices[choice];
     for (const auto& [cvar, value] : c.sets) {
       rex::cvar::SetFlagByName(cvar, value);
     }
@@ -548,7 +548,7 @@ std::string RestoreDefaults() {
       row.requested = defaults;
       ApplyLater(i, defaults);
     }
-    for (const CvarChoice& c : row.s.choices) {
+    for (const SdkChoice& c : row.s.choices) {
       for (const auto& [cvar, value] : c.sets) {
         ok = WriteConfigLine(cvar, std::nullopt) && ok;
       }
@@ -604,7 +604,7 @@ std::vector<SettingRow> SheetRows() {
     out.section = r.s.section;
     out.label = r.s.label;
     out.help = r.s.help;
-    for (const CvarChoice& c : r.s.choices) {
+    for (const SdkChoice& c : r.s.choices) {
       out.choices.push_back(c.label);
     }
     out.next_start = r.next_start;
@@ -695,7 +695,12 @@ class Menu final : public rex::ui::ImGuiDialog {
   explicit Menu(rex::ui::ImGuiDrawer* drawer) : ImGuiDialog(drawer), sheet_(SheetOptions()) {}
 
   void Show(bool from_pad) {
-    sheet_.SetRows(SheetRows());
+    std::vector<SettingRow> rows = SheetRows();
+    if (g_options.exit) {
+      rows.push_back(ExitRow());
+    }
+    exit_armed_ = {};
+    sheet_.SetRows(std::move(rows));
     sheet_.Open();
     // The footer's hints start as what opened it: the controller's, or the keyboard's.
     sheet_.SetPadHints(from_pad);
@@ -718,7 +723,31 @@ class Menu final : public rex::ui::ImGuiDialog {
   void OnClose() override;
 
  private:
+  // Exit game: its own tab, last. The first press asks, a second within 5 s ends the game as
+  // closing the window does (settings are already saved).
+  SettingRow ExitRow() {
+    SettingRow r;
+    r.section = "Exit";
+    r.label = "Exit game";
+    r.help = "Closes the game and goes back to the desktop. Progress the game hasn't saved is "
+             "lost, as on the console.";
+    r.button = "Exit";
+    r.press = [this] {
+      const auto now = std::chrono::steady_clock::now();
+      if (exit_armed_ == std::chrono::steady_clock::time_point{} ||
+          now - exit_armed_ > std::chrono::seconds(5)) {
+        exit_armed_ = now;
+        sheet_.SetStatus("Press Exit again to close the game.");
+        return;
+      }
+      REXLOG_INFO("settings menu: exit game");
+      g_options.exit();
+    };
+    return r;
+  }
+
   SettingsSheet sheet_;
+  std::chrono::steady_clock::time_point exit_armed_{};
 };
 
 Menu* g_menu = nullptr;  // UI thread

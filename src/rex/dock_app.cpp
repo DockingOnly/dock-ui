@@ -103,6 +103,9 @@ void App::OnPostSetup() {
       settings.restart = [this] { RestartGame(); };
     }
 #endif
+    if (!settings.exit) {
+      settings.exit = [this] { ExitGame(); };
+    }
     SetupSettingsMenu(
         imgui_drawer(), immediate_drawer(), runtime(), config_path_,
         [this](std::function<void()> work) { RunOnUiThread(std::move(work)); },
@@ -202,15 +205,27 @@ void App::RestartGame() {
     }
     CloseHandle(process.hThread);
     CloseHandle(process.hProcess);
-    // As closing the window does (ReXApp::OnClosing): end the title, flush the log, hard-exit.
     REXLOG_INFO("Restarting to apply settings");
-    if (runtime() && runtime()->kernel_state()) {
-      runtime()->kernel_state()->TerminateTitle();
-    }
-    rex::FlushLogging();
-    std::_Exit(0);
+    EndThisRun();
   });
 #endif
+}
+
+void App::ExitGame() {
+  RunOnUiThread([this] {
+    REXLOG_INFO("Exit game");
+    EndThisRun();
+  });
+}
+
+// As closing the window does (ReXApp::OnClosing): end the title, flush the log, hard-exit. UI
+// thread.
+void App::EndThisRun() {
+  if (runtime() && runtime()->kernel_state()) {
+    runtime()->kernel_state()->TerminateTitle();
+  }
+  rex::FlushLogging();
+  std::_Exit(0);
 }
 
 void App::CyclePerformance() {

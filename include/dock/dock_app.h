@@ -67,7 +67,7 @@ struct AppOptions {
   // settings sheet, each change saved to the game's settings file at once.
   bool settings_menu = false;
   // The game's own settings for it, its key, and how the game restarts for "Next start" changes
-  // (left empty: App::RestartGame, on Windows).
+  // and exits from the Exit tab (left empty: App::RestartGame on Windows, App::ExitGame).
   SettingsMenuOptions settings;
 };
 
@@ -107,6 +107,8 @@ class App : public rex::ReXApp {
   // does (settings are saved as they change). The new run waits for this one to end before it
   // starts. Windows only; elsewhere it does nothing. Safe from any thread.
   void RestartGame();
+  // Ends the game as closing the window does. Safe from any thread.
+  void ExitGame();
   // The performance overlay: what its key does (counter, window, off), or a mode of its own.
   // Safe from any thread.
   void CyclePerformance();
@@ -121,6 +123,8 @@ class App : public rex::ReXApp {
   Theme theme_;
   AppOptions options_;
   std::filesystem::path config_path_;
+
+  [[noreturn]] void EndThisRun();
 };
 
 }  // namespace dock

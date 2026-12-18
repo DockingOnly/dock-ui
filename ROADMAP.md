@@ -43,10 +43,18 @@
       `dock::perf::FrameSwapped()` to its swap hook
 - [x] The performance overlay for SDK 0.13 games (`dock_ui_rex13`,
       `dock::rex13::InstallPerformanceOverlay`; Dec 13 2026)
-- [ ] The rest of the ReX layer (toasts, achievements panel) on SDK 0.13
-- [ ] The settings menu on SDK 0.13 (`dock_ui_rex13`): `dock_settings_menu.h` with the 0.13 SDK's
-      settings (`rex::SettingsRegistry`), so NHL Legacy's `nhllegacy_menu.cpp` keeps only its
-      own rows and drops its copy of the menu (F1 / Back + Start, saving, restart)
+- [x] The settings menu on SDK 0.13 (`dock_ui_rex13`, `dock::rex13::InstallSettingsMenu`; Dec 18
+      2026): NHL Legacy's menu with its SDK rows, F1 / Back + Start, saving, restart and exit
+- [x] Toasts on SDK 0.13 (`dock::rex13::ShowNotice`; Dec 18 2026): notices, drawn by the same
+      `dock::ToastStack` as on SDK 0.10
+- [ ] NHL Legacy on `dock::rex13::InstallSettingsMenu`: `nhllegacy_menu.cpp` keeps only its own
+      rows (frame rate, refresh rate, button prompts, check volume) and drops its copy of the menu.
+      Not done from Dock UI: it is NHL Legacy's change to make and test in the game
+- [ ] Achievement unlock toasts and the achievements panel on SDK 0.13. Needs an SDK patch: the
+      SDK's own unlock toast is always created (`UISystem::AttachTitle`), the `achievements`
+      overlay name is the SDK's, and achievement icons are decoded only inside it
+      (`IAchievementRegistry` is implemented by the private `TitleContext`). The patch would let a
+      title turn the SDK's toast off and hand over the icon bytes
 - [ ] Frame generation in the SDK, so the window's frame gen row has something to report
 - [x] Real backdrop blur in launchers (`wpf/Dock.Wpf/DockGlass.cs`)
 - [x] Real backdrop blur in game, via an SDK render pass (`patches/rexglue/0031`, D3D12;
@@ -61,5 +69,5 @@
 | nbajam-recomp (OFE Plus) | ReX | Done (Dec 10 2026) | Done (Dec 10 2026) | Branch `claude/youthful-curie-36utn6` (Dec 13 2026), on the settings menu branch: F9, Settings > Display row, latency | First game on `dock::App`; unlock toasts stay out while RecompLauncher shows its popup. The game writes `584111EC.list.json` and icons for the launcher's page  |
 | blur-recomp | ReX | Not yet | none | — |  |
 | nflblitz-recomp | ReX | Not yet | none | — |  |
-| nhl legacy recomp | ReX (SDK 0.13) | Core only | none | Branch `claude/youthful-curie-36utn6` (Dec 13 2026): F9 via `dock_ui_rex13`, menu row; no latency (no pad-read call in SDK 0.13) | Its F1 settings menu runs on `dock::SettingsSheet` (which it gave Dock UI); the ReX layer needs porting to SDK 0.13 for toasts and achievements  |
+| nhl legacy recomp | ReX (SDK 0.13) | Core only | none | Branch `claude/youthful-curie-36utn6` (Dec 13 2026): F9 via `dock_ui_rex13`, menu row; no latency (no pad-read call in SDK 0.13) | Its F1 settings menu runs on `dock::SettingsSheet` (which it gave Dock UI). Dock UI now has that menu and toasts for SDK 0.13 (`dock::rex13`, Dec 18 2026); moving the game onto them is still open. Achievements need an SDK patch  |
 | mgtt / switch / lbp / automodellista | not ReX | Core only | none | — | Need their own toast host; the core layer works anywhere ImGui does  |

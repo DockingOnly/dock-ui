@@ -72,6 +72,35 @@ struct SettingRow {
   std::function<bool()> locked;
 };
 
+// A row made of an SDK's settings, for the ReX layers' settings menus (dock_settings_menu.h on
+// the ReX layer's SDK, rex13/dock_settings_menu.h on ReXGlue SDK 0.13), which turn it into a
+// SettingRow. Written as NHL Legacy's menu writes its rows.
+//
+// One value of the row: what it shows, the settings it sets (by name: a cvar such as
+// "fullscreen", or an SDK 0.13 setting such as "ui.fullscreen") and their values as text, and a
+// step to run once they are set (on the UI thread). Numbers compare as numbers, so 1.0 and 1 are
+// the same.
+struct SdkChoice {
+  std::string label;
+  std::vector<std::pair<std::string, std::string>> sets;  // setting, value
+  std::function<void()> then = nullptr;
+};
+
+// The value whose every setting matches shows, else "Custom".
+struct SdkSetting {
+  std::string section;
+  std::string label;
+  std::string help;
+  std::vector<SdkChoice> choices;
+  // Applied when the game next starts, beyond what the SDK says of its settings.
+  bool next_start = false;
+  // Can leave the screen unusable (window mode, display): kept only if the player says so.
+  bool confirm = false;
+  // With next start: which changes (launch value -> now, as choice indexes) wait for the next
+  // start; null: all of them (SettingRow::restart_if).
+  std::function<bool(int launch, int now)> restart_if = nullptr;
+};
+
 // A controller as the host reads it, for hosts that don't give ImGui the pads (ReXGlue SDK
 // 0.13 hides them from ImGui while an overlay shows). Buttons use XInput's bits.
 struct PadState {

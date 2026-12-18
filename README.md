@@ -12,9 +12,9 @@ ones get it back-ported (see [ROADMAP.md](ROADMAP.md)).
 
 | Layer | Path | Needs | Gives you |
 |---|---|---|---|
-| Core | `include/dock/dock_ui.h`, `dock_settings.h`, `dock_pad.h`, `dock_perf.h`, `dock_debug_window.h`, `src/core` | ImGui | Theme, fonts, glass card/chip, ring, badges, key caps, controller button prompts that match the pad, easing and spring; the in-game PC settings sheet; the performance overlay (frame counter and window) and the frame timing behind it |
+| Core | `include/dock/dock_ui.h`, `dock_settings.h`, `dock_pad.h`, `dock_perf.h`, `dock_debug_window.h`, `dock_toast_stack.h`, `src/core` | ImGui | Theme, fonts, glass card/chip, ring, badges, key caps, controller button prompts that match the pad, easing and spring; the in-game PC settings sheet; the toast cards; the performance overlay (frame counter and window) and the frame timing behind it |
 | ReX | `include/dock/dock_app.h`, `dock_toasts.h`, `dock_achievements.h`, `dock_performance.h`, `dock_settings_menu.h`, `src/rex` | ReXGlue SDK | One-step setup (`dock::App`), stacked toasts, achievement unlock toasts, the achievements panel with controller support, the performance overlay on F9, the settings menu on F1 (the SDK's common settings, saved to the game's .toml) |
-| ReX 0.13 | `include/dock/rex13/dock_performance.h`, `src/rex13` | ReXGlue SDK 0.13 | The performance overlay on F9, as an SDK 0.13 overlay |
+| ReX 0.13 | `include/dock/rex13/dock_performance.h`, `dock_settings_menu.h`, `dock_toasts.h`, `src/rex13` | ReXGlue SDK 0.13 | The performance overlay on F9, the settings menu on F1 (NHL Legacy's, on the SDK's settings registry) and toasts (notices), as SDK 0.13 overlays |
 | WPF | `wpf/Dock.Wpf` (library) | .NET 8 WPF | Launcher glass cards, buttons and type matching the in-game glass, live accent switch, real backdrop blur, the achievements page and toasts |
 
 The design language is written down in [docs/STYLE.md](docs/STYLE.md). Every layer follows it.
@@ -212,6 +212,7 @@ wherever this SDK has the setting, in the same words and sections:
 | Audio | Mute |
 | Controls | Keyboard as a controller, Mouse as the right stick, Mouse sensitivity |
 | Diagnostics | Open the logs folder, Share logs (when `Share Logs.cmd` is beside the game) |
+| Exit | Exit game (pressed twice) |
 
 Each change is saved to the game's settings file (`<game>.toml` beside the executable) at once.
 Only the setting's own line is written; the rest of the file stays as it was. A setting the SDK
@@ -247,6 +248,44 @@ While the menu shows, the game is told a system screen is up (`XN_SYS_UI`), as w
 achievements panel. A game that wires Dock UI by hand calls `dock::SetupSettingsMenu` and
 `dock::ShutdownSettingsMenu` (`<dock/dock_settings_menu.h>`). The menu is off by default, so a game
 with its own menu on F1 keeps it.
+
+The rows are `dock::SdkSetting`s (`<dock/dock_settings.h>`), each choice a `dock::SdkChoice`:
+the same types on both SDKs, so a game's rows move between them unchanged where the setting
+names match.
+
+**SDK 0.13 games** (`rex::app::TitleApp`, like NHL Legacy) link `dock_ui_rex13` and install the
+same menu on the SDK's settings registry:
+
+```cpp
+#include <dock/rex13/dock_settings_menu.h>
+
+dock::rex13::InstallSettingsMenu(ui, &input, {
+    .settings = MyGameRows(),                  // dock::SdkSetting, as above
+    .on_pad = [](dock::PadStyle s) { ... },    // default: dock::SetPadStyle
+    .before_leaving = [] { RestoreRefreshRate(); },
+});
+// at shutdown, before the UI system goes: dock::rex13::UninstallSettingsMenu();
+```
+
+It is NHL Legacy's menu with NHL's own rows left to NHL: the overlay `game_settings` on F1
+(`ui.bind.game_settings`), Back and Start held for a second, the controller read through SDL (or
+XInput) and never through the SDK, the cursor hidden while the controller is in use, changes saved
+to `app.config_file` at once, "Next start" for settings the SDK holds until a restart, Restart now
+through `rex::app::RequestRestart`, and the Exit tab. Its rows are NHL Legacy's SDK rows: Window
+mode, Display (named, the main one first), Window size, Picture shape, Performance overlay (with
+`dock::rex13::InstallPerformanceOverlay`), Render resolution, Anti-aliasing, Texture filtering,
+Graphics readback, Prepare shaders, Volume, Mute, Mute in the background, Vibration, both stick
+dead zones, Controller in the background, Keyboard as a controller, Mouse as the right stick.
+`script` runs NHL's `menu_script` test steps. `dock::rex13::SaveSettings()`, `ExitGame()` and
+`PadInUse()` are there for the game's own rows.
+
+### Toasts on SDK 0.13
+
+`dock::rex13::InstallToasts(ui)` once the UI system exists, then
+`dock::rex13::ShowNotice({caption, text, seconds})` from any thread: the same cards as on SDK
+0.10 (both draw `dock::ToastStack`, `<dock/dock_toast_stack.h>`). Achievement unlocks keep the
+SDK's own toast there: SDK 0.13 always shows it, and decodes achievement icons only inside the
+SDK.
 
 ### Performance overlay
 

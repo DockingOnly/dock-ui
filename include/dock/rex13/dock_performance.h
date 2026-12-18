@@ -52,6 +52,8 @@ void SetPerformanceOverlay(DebugMode mode);
 // What the key does: off -> counter -> window -> details -> off. UI thread.
 void CyclePerformanceOverlay();
 DebugMode PerformanceOverlayMode();
+// Whether InstallPerformanceOverlay ran (and Uninstall hasn't).
+bool PerformanceOverlayInstalled();
 // Call before the UI system goes.
 void UninstallPerformanceOverlay();
 

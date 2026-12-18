@@ -12,7 +12,7 @@
 // The sections: Display (window mode, display, VSync, picture shape, upscaling, the performance
 // overlay), Graphics (render resolution, anti-aliasing, multisampling, texture filtering),
 // Performance (graphics readback, shaders in the background), Audio (mute), Controls (keyboard
-// and mouse) and Diagnostics (the logs folder). A row whose setting this build of the SDK doesn't
+// and mouse), Diagnostics (the logs folder) and Exit. A row whose setting this build of the SDK doesn't
 // have is left out.
 //
 // Changes apply at once where the SDK allows and are saved to the settings file straight away.
@@ -56,33 +56,9 @@ class ImmediateDrawer;
 
 namespace dock {
 
-// One value of a row: what it shows, the settings (cvars) it sets and their values, and a step
-// to run once they are set (on the UI thread). Numbers compare as numbers, so 1.0 and 1 are the
-// same.
-struct CvarChoice {
-  std::string label;
-  std::vector<std::pair<std::string, std::string>> sets;  // cvar, value
-  std::function<void()> then = nullptr;
-};
-
-// A row of the menu made of settings: the one whose every value matches shows, else "Custom".
-struct CvarSetting {
-  std::string section;
-  std::string label;
-  std::string help;
-  std::vector<CvarChoice> choices;
-  // Applied when the game next starts, beyond the cvars' own lifecycle.
-  bool next_start = false;
-  // Can leave the screen unusable (window mode): kept only if the player says so.
-  bool confirm = false;
-  // With next start: which changes (launch value -> now, as choice indexes) wait for the next
-  // start; null: all of them (dock::SettingRow::restart_if).
-  std::function<bool(int launch, int now)> restart_if = nullptr;
-};
-
 // The SDK's common settings, in the menu's order: Display, Graphics, Performance, Audio,
 // Controls. Rows whose settings this SDK doesn't have are left out when the menu opens.
-std::vector<CvarSetting> SdkSettings();
+std::vector<SdkSetting> SdkSettings();
 
 struct SettingsMenuOptions {
   // The default key for bind_settings_menu.
@@ -92,12 +68,15 @@ struct SettingsMenuOptions {
   // SdkSettings() first, then `settings`, then the Diagnostics rows.
   bool sdk_settings = true;
   // The game's own settings. A section named like one of the SDK's joins its tab.
-  std::vector<CvarSetting> settings;
+  std::vector<SdkSetting> settings;
   // Rows of any kind, after the cvar rows, built each time the menu opens.
   std::function<std::vector<SettingRow>()> rows;
   // Restarts the game. Set: a "Next start" change offers to restart now. dock::App fills it in
   // with App::RestartGame when the game leaves it empty.
   std::function<void()> restart;
+  // Ends the game. Set: an Exit tab, last, whose Exit game button asks to be pressed twice (as in
+  // NHL Legacy). dock::App fills it in with App::ExitGame when the game leaves it empty.
+  std::function<void()> exit;
   std::string title = "Settings";
 };
 

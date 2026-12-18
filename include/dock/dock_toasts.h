@@ -13,6 +13,8 @@
 
 #include <rex/system/achievement_store.h>
 
+#include <dock/dock_toast_stack.h>
+
 namespace rex {
 class Runtime;
 namespace ui {
@@ -23,15 +25,7 @@ class ImmediateDrawer;
 
 namespace dock {
 
-struct Notice {
-  // Small capitals above the text ("SCREENSHOT SAVED"); may be empty.
-  std::string caption;
-  // One or more lines; {F7} draws a key cap.
-  std::string text;
-  float seconds = 5.0f;
-  // Reward colour and a light sweep, for unlocks.
-  bool reward = false;
-};
+// dock::Notice is in dock_toast_stack.h, shared with SDK 0.13's toasts.
 
 // Call once on the UI thread when the drawers and the runtime exist (ReXApp::OnPostSetup).
 // `ui_thread` runs work on the UI thread later. `ready` says whether the game has shown its
