@@ -386,3 +386,12 @@ The hook only moves checkouts; commit the pointer in a game (or run `-Commit`) o
 
 - `fonts/Inter-*.ttf`: [Inter](https://github.com/rsms/inter) 4.1 by The Inter Project Authors,
   under the SIL Open Font License 1.1 (`fonts/OFL.txt`, which ships alongside the fonts).
+
+## License
+
+[PolyForm Strict 1.0.0](https://polyformproject.org/licenses/strict/1.0.0) (full terms in [LICENSE](LICENSE)): you may read and use it for
+noncommercial purposes, but not change it, build on it or redistribute it.
+Using it in your own game or launcher needs permission first. Third-party material keeps its own
+license.
+
+Versions up to commit `dc5f7e7` were released under the MIT License and stay available under it.
