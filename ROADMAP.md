@@ -44,6 +44,9 @@
 - [x] The performance overlay for SDK 0.13 games (`dock_ui_rex13`,
       `dock::rex13::InstallPerformanceOverlay`; Dec 13 2026)
 - [ ] The rest of the ReX layer (toasts, achievements panel) on SDK 0.13
+- [ ] The settings menu on SDK 0.13 (`dock_ui_rex13`): `dock_settings_menu.h` with the 0.13 SDK's
+      settings (`rex::SettingsRegistry`), so NHL Legacy's `nhllegacy_menu.cpp` keeps only its
+      own rows and drops its copy of the menu (F1 / Back + Start, saving, restart)
 - [ ] Frame generation in the SDK, so the window's frame gen row has something to report
 - [x] Real backdrop blur in launchers (`wpf/Dock.Wpf/DockGlass.cs`)
 - [x] Real backdrop blur in game, via an SDK render pass (`patches/rexglue/0031`, D3D12;
