@@ -153,7 +153,9 @@ struct SettingsSheet::State {
     if (!r.next_start || r.choices.empty()) return false;
     const std::string key = RowKey(r);
     for (const auto& [k, v] : LaunchValues()) {
-      if (k == key) return Current(r) != v;
+      if (k != key) continue;
+      const int now = Current(r);
+      return now != v && (!r.restart_if || r.restart_if(v, now));
     }
     return false;
   }
@@ -233,6 +235,8 @@ struct SettingsSheet::State {
   }
 
   bool Asking() const { return restart_ask && !restarting && o.restart && PendingCount() > 0; }
+  // The footer's Restart now button: shown while changes wait, unless a question has the footer.
+  bool CanRestart() const { return o.restart && !restarting && !Keeping() && PendingCount() > 0; }
   void Restart() {
     if (restarting || !o.restart) return;
     restarting = true;
@@ -361,6 +365,9 @@ struct SettingsSheet::State {
       case SheetInput::kDefaults:
         RestoreDefaults();
         break;
+      case SheetInput::kRestart:
+        if (CanRestart()) Restart();
+        break;
       case SheetInput::kClose:
         Close();
         break;
@@ -381,6 +388,7 @@ struct SettingsSheet::State {
         {{ImGuiKey_PageUp, N, N}, I::kPrevSection},
         {{ImGuiKey_PageDown, N, N}, I::kNextSection},
         {{ImGuiKey_Escape, N, N}, I::kClose},
+        {{ImGuiKey_R, N, N}, I::kRestart},
     };
     for (const Bind& b : keys) {
       if (AnyPressed(b.keys)) {
@@ -404,6 +412,7 @@ struct SettingsSheet::State {
           {{ImGuiKey_GamepadFaceDown, N, N}, I::kAccept},
           {{ImGuiKey_GamepadFaceRight, N, N}, I::kClose},
           {{ImGuiKey_GamepadFaceUp, N, N}, I::kDefaults},
+          {{ImGuiKey_GamepadFaceLeft, N, N}, I::kRestart},
           {{ImGuiKey_GamepadL1, N, N}, I::kPrevSection},
           {{ImGuiKey_GamepadR1, N, N}, I::kNextSection},
       };
@@ -469,7 +478,7 @@ struct SettingsSheet::State {
         {PadState::kLeft, I::kLeft},     {PadState::kRight, I::kRight},
         {PadState::kA, I::kAccept},      {PadState::kB, I::kClose},
         {PadState::kY, I::kDefaults},    {PadState::kLB, I::kPrevSection},
-        {PadState::kRB, I::kNextSection},
+        {PadState::kRB, I::kNextSection}, {PadState::kX, I::kRestart},
     };
     for (const auto& [bit, input] : map) {
       if (fire & bit) {
@@ -771,7 +780,7 @@ struct SettingsSheet::State {
       } else if (Pending(r)) {
         note = "Restart to apply";
         note_color = t.reward;
-      } else if (r.next_start) {
+      } else if (r.next_start && !r.restart_if) {
         note = "Next start";
       }
       const float note_w = note.empty() ? 0.0f : CaptionWidth(note) + U(12.0f);
@@ -956,6 +965,28 @@ struct SettingsSheet::State {
       if (clicked && !closing) {
         pad_hints = false;
         RestoreDefaults();
+      }
+      right = a.x - U(16.0f);
+    }
+
+    // Restart now, left of it, while changes wait (after "Later", or once the player moved on):
+    // X / R or a click, so a controller can still reach it.
+    if (CanRestart()) {
+      const char* cap = pad_hints ? "pad:X" : "R";
+      const char* text = "Restart now";
+      const float cap_h = FontSize(Font::kCaption) + U(10.0f);
+      const float bw = CapWidth(cap) + U(6.0f) + MeasureText(Font::kBody, text).x + U(28.0f);
+      const ImVec2 a(right - bw, cy - U(16.0f)), b(right, cy + U(16.0f));
+      ImGui::SetCursorScreenPos(a);
+      const bool clicked = ImGui::InvisibleButton("##restart_now", ImVec2(b.x - a.x, b.y - a.y));
+      DrawGlass(dl, a, b, in, t.accent, -1.0f, 0.0f);
+      const float bx = a.x + U(10.0f);
+      Cap(dl, ImVec2(bx, cy - cap_h * 0.5f), cap);
+      Text(dl, Font::kBody, ImVec2(bx + CapWidth(cap) + U(6.0f), cy - lh * 0.5f),
+           AccentText(t.accent), text);
+      if (clicked && !closing) {
+        pad_hints = false;
+        Restart();
       }
       right = a.x - U(16.0f);
     }

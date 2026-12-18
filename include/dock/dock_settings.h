@@ -58,6 +58,11 @@ struct SettingRow {
   // "Restart to apply" once its value differs from the one the game started with (and, with
   // SettingsSheetOptions::restart, the sheet offers to restart).
   bool next_start = false;
+  // With next_start: whether going from the value the game started with to this one waits for
+  // the next start, as indexes into choices (null: every change does). For a row only some of
+  // whose changes need a restart (a frame rate that sets the display's rate at launch only when
+  // it crosses 144). Such a row isn't marked "Next start" while nothing waits.
+  std::function<bool(int launch, int now)> restart_if;
   // A change that can leave the screen black or unreadable (window mode, display, resolution):
   // the sheet asks "Keep this setting?" and puts the old value back after 15 s, on B / Esc, or
   // if the sheet closes first, as Windows does with its own display settings.
@@ -81,7 +86,10 @@ struct PadState {
 };
 
 // What a key press means to the sheet. Send() takes these, for scripted tests.
-enum class SheetInput { kUp, kDown, kLeft, kRight, kAccept, kClose, kPrevSection, kNextSection, kDefaults };
+// kRestart: restart now while changes wait for the next start (X on a controller, R on the
+// keyboard); nothing otherwise.
+enum class SheetInput { kUp, kDown, kLeft, kRight, kAccept, kClose, kPrevSection, kNextSection, kDefaults,
+                        kRestart };
 
 struct SettingsSheetOptions {
   std::string title = "Settings";
@@ -94,7 +102,8 @@ struct SettingsSheetOptions {
   std::function<void()> on_close;
   // Restarts the game. Set: a change that waits for the next start asks "Restart now?" in the
   // footer (A / Enter restarts, B / Esc leaves it for later), and the header's restart line
-  // can be clicked. Null: those changes are only marked, as before.
+  // can be clicked. After "Later" or moving on, the footer keeps a Restart now button while
+  // changes wait (X / R, or a click). Null: those changes are only marked, as before.
   std::function<void()> restart;
   // Extra keyboard hints after the sheet's own, as {key, text}: {"F4", "Every setting"}.
   std::vector<std::pair<std::string, std::string>> key_hints;
