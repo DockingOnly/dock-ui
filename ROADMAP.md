@@ -30,8 +30,13 @@
 - [x] NHL Legacy's settings menu for the ReX layer's SDK: `AppOptions::settings_menu` opens it on
       F1 or Back + Start, with the SDK's common settings in NHL Legacy's rows and words, saved to
       the game's .toml, and a restart for "Next start" changes (`dock_settings_menu.h`; Dec 18 2026)
-- [ ] A safe start for the menu's "Next start" video rows: put them back after a launch that
-      never reaches `AppOptions::ready` (nbajam's video.pending does this for its own rows)
+- [x] A safe start for the menu's "Next start" rows on SDK 0.10 (Dec 19 2026): a launch that tries
+      them and never reaches `AppOptions::ready` hands the next one the lines that last worked
+      (`dock::NoteSafeStart` / `CheckSafeStart` / `ConfirmSafeStart` in the core, `dock::App`,
+      `<game>.toml.safe-start`). nbajam's video.pending does this for its own rows and can move
+      onto it
+- [ ] The same safe start on SDK 0.13 (`dock::rex13::InstallSettingsMenu`), where the SDK holds
+      "Next start" values itself: needs a hook before the SDK reads `app.config_file`
 - [x] Key rebinding rows (press a key to bind) in the sheet (Dec 18 2026): `SettingRow::keys` and
       `SettingRow::listen` in the core; the host reads the key. On SDK 0.13,
       `dock::rex13::KeyRows` builds them for the menus' keys (`ui.bind.*`) and the keyboard as a

@@ -153,6 +153,91 @@ void TestWriterReportsAFolderItCantWrite() {
   CHECK(!problem.empty());
 }
 
+void TestReadTomlLine() {
+  TempFile f;
+  CHECK(!dock::ReadTomlLine(f.path, "vsync"));  // no file
+  f.Write("# hi\n  vsync = true # on\nvsync = false\nvsync_x = 3\nname = \"a = b\"\n[log]\nlevel = 1\n");
+  CHECK_EQ(dock::ReadTomlLine(f.path, "vsync").value_or("-"), std::string("true # on"));
+  CHECK_EQ(dock::ReadTomlLine(f.path, "name").value_or("-"), std::string("\"a = b\""));
+  CHECK(!dock::ReadTomlLine(f.path, "level"));  // in a table
+  CHECK(!dock::ReadTomlLine(f.path, "vsync_"));
+}
+
+// --- Safe start --------------------------------------------------------------------------------
+
+struct SafeStartFiles : TempFile {
+  ~SafeStartFiles() {
+    std::error_code ec;
+    std::filesystem::remove(dock::SafeStartPath(path), ec);
+  }
+  bool HasNote() const { return std::filesystem::exists(dock::SafeStartPath(path)); }
+};
+
+void TestSafeStartPutsBackAfterALaunchThatNeverGotGoing() {
+  SafeStartFiles f;
+  f.Write("render = 1\n\n[log]\nmsaa = 9\n");
+  CHECK(dock::NoteSafeStart(f.path, "render"));
+  CHECK(dock::NoteSafeStart(f.path, "msaa"));  // no top-level line: put back as none
+  CHECK(dock::WriteTomlLine(f.path, "render", "2"));
+  CHECK(dock::WriteTomlLine(f.path, "msaa", "4"));
+  const std::string changed = f.Read();
+
+  dock::SafeStartCheck first = dock::CheckSafeStart(f.path);  // the launch that tries them
+  CHECK(first.trying);
+  CHECK(first.restored.empty());
+  CHECK_EQ(f.Read(), changed);
+
+  dock::SafeStartCheck second = dock::CheckSafeStart(f.path);  // it never got going
+  CHECK(!second.trying);
+  CHECK_EQ(second.restored.size(), size_t(2));
+  CHECK(second.problem.empty());
+  CHECK_EQ(f.Read(), std::string("render = 1\n\n[log]\nmsaa = 9\n"));
+  CHECK(!f.HasNote());
+  CHECK(!dock::CheckSafeStart(f.path).trying);  // nothing left to try
+}
+
+void TestSafeStartConfirmedKeepsTheChanges() {
+  SafeStartFiles f;
+  f.Write("render = 1\n");
+  CHECK(dock::NoteSafeStart(f.path, "render"));
+  CHECK(dock::WriteTomlLine(f.path, "render", "2"));
+  dock::ConfirmSafeStart(f.path);  // untried: stays
+  CHECK(f.HasNote());
+  CHECK(dock::CheckSafeStart(f.path).trying);
+  dock::ConfirmSafeStart(f.path);
+  CHECK(!f.HasNote());
+  CHECK(dock::CheckSafeStart(f.path).restored.empty());
+  CHECK_EQ(f.Read(), std::string("render = 2\n"));
+}
+
+void TestSafeStartKeepsTheValueThatWorked() {
+  SafeStartFiles f;
+  f.Write("render = 1\n");
+  CHECK(dock::NoteSafeStart(f.path, "render"));
+  CHECK(dock::WriteTomlLine(f.path, "render", "2"));
+  CHECK(dock::NoteSafeStart(f.path, "render"));  // changed again before a launch: 1 still worked
+  CHECK(dock::WriteTomlLine(f.path, "render", "3"));
+  CHECK(dock::CheckSafeStart(f.path).trying);
+  CHECK_EQ(dock::CheckSafeStart(f.path).restored.size(), size_t(1));
+  CHECK_EQ(f.Read(), std::string("render = 1\n"));
+}
+
+void TestSafeStartNewNoteWhileOneIsTried() {
+  SafeStartFiles f;
+  f.Write("render = 1\nmsaa = 2\n");
+  CHECK(dock::NoteSafeStart(f.path, "render"));
+  CHECK(dock::WriteTomlLine(f.path, "render", "2"));
+  CHECK(dock::CheckSafeStart(f.path).trying);
+  // The menu is in use on the tried launch: render = 2 works, and msaa starts a new note.
+  CHECK(dock::NoteSafeStart(f.path, "msaa"));
+  CHECK(dock::WriteTomlLine(f.path, "msaa", "8"));
+  dock::ConfirmSafeStart(f.path);  // the new note is untried: it stays
+  CHECK(f.HasNote());
+  CHECK(dock::CheckSafeStart(f.path).trying);
+  CHECK_EQ(dock::CheckSafeStart(f.path).restored.size(), size_t(1));
+  CHECK_EQ(f.Read(), std::string("render = 2\nmsaa = 2\n"));
+}
+
 // --- The settings sheet ----------------------------------------------------------------------------
 
 // A setting the rows read and write. Labels differ per test: the sheet remembers each row's value
@@ -657,6 +742,12 @@ const Test kTests[] = {
     {"writer: keeps CRLF, drops duplicates", TestWriterKeepsCrlfAndDropsDuplicates},
     {"writer: adds before trailing blank lines", TestWriterAddsBeforeTrailingBlankLines},
     {"writer: reports a folder it can't write", TestWriterReportsAFolderItCantWrite},
+    {"reader: top-level lines", TestReadTomlLine},
+    {"safe start: puts back after a launch that never got going",
+     TestSafeStartPutsBackAfterALaunchThatNeverGotGoing},
+    {"safe start: confirmed keeps the changes", TestSafeStartConfirmedKeepsTheChanges},
+    {"safe start: keeps the value that worked", TestSafeStartKeepsTheValueThatWorked},
+    {"safe start: new note while one is tried", TestSafeStartNewNoteWhileOneIsTried},
     {"sheet: right and left step", TestSheetRightAndLeftStep},
     {"sheet: stops at the ends", TestSheetStopsAtTheEnds},
     {"sheet: accept goes round", TestSheetAcceptGoesRound},

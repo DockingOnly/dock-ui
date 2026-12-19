@@ -244,6 +244,23 @@ bool WriteConfigLine(std::string_view key, std::optional<std::string_view> toml_
   return true;
 }
 
+// Before a "Next start" choice is saved: notes the lines it replaces, for safe start
+// (dock_config_file.h), which puts them back if the next launch never gets going.
+void NoteNextStart(const SdkSetting& s) {
+  std::lock_guard lock(g_file_mutex);
+  if (g_config_path.empty()) {
+    return;
+  }
+  for (const SdkChoice& c : s.choices) {
+    for (const auto& [cvar, value] : c.sets) {
+      std::string problem;
+      if (!NoteSafeStart(g_config_path, cvar, &problem)) {
+        REXLOG_WARN("settings menu: safe start: {}", problem);
+      }
+    }
+  }
+}
+
 std::string CouldntSave() {
   std::lock_guard lock(g_file_mutex);
   return "Couldn't save to " + g_config_path.filename().string();
@@ -450,6 +467,7 @@ std::string Choose(size_t index, int choice) {
   if (row.next_start) {
     // The running values stay; back to them, there is nothing left to restart for.
     row.pending = choice == Running(row.s) ? -1 : choice;
+    NoteNextStart(row.s);
   } else {
     row.requested = choice;
     ApplyLater(index, choice);
@@ -470,6 +488,7 @@ std::string RestoreDefaults() {
     const int defaults = Defaults(row.s);
     if (row.next_start) {
       row.pending = defaults == Running(row.s) ? -1 : defaults;
+      NoteNextStart(row.s);
     } else if (defaults >= 0 && defaults != Running(row.s)) {
       row.requested = defaults;
       ApplyLater(i, defaults);

@@ -25,11 +25,13 @@
 #include <rex/runtime.h>
 #include <rex/system/achievement_manager.h>
 #include <rex/system/kernel_state.h>
+#include <rex/ui/imgui_dialog.h>
 #include <rex/ui/keybinds.h>
 #include <rex/ui/overlay/achievement_notification.h>
 #include <rex/ui/ui_event.h>
 
 #include <dock/dock_achievements.h>
+#include <dock/dock_config_file.h>
 #include <dock/dock_input.h>
 #include <dock/dock_perf.h>
 #include <dock/dock_performance.h>
@@ -61,6 +63,44 @@ void WaitForRestartedRun() {
 void WaitForRestartedRun() {}
 #endif
 
+// --- Safe start (dock_config_file.h) ---------------------------------------------------------
+
+std::filesystem::path g_safe_start_config;  // set before the UI thread exists, then UI thread
+SafeStartCheck g_safe_start;
+
+// Watches for the game's first frame (AppOptions::ready) while this launch tries "Next start"
+// settings, then hands the drop of the note to the UI thread's next turn. UI thread.
+class SafeStartWatch final : public rex::ui::ImGuiDialog {
+ public:
+  SafeStartWatch(rex::ui::ImGuiDrawer* drawer, std::function<bool()> ready,
+                 std::function<void()> got_going)
+      : ImGuiDialog(drawer), ready_(std::move(ready)), got_going_(std::move(got_going)) {}
+
+ protected:
+  void OnDraw(ImGuiIO&) override {
+    if (!fired_ && ready_()) {
+      fired_ = true;
+      got_going_();
+    }
+  }
+
+ private:
+  std::function<bool()> ready_;
+  std::function<void()> got_going_;
+  bool fired_ = false;
+};
+
+std::unique_ptr<SafeStartWatch> g_safe_start_watch;  // UI thread
+
+void GotGoing() {
+  if (!g_safe_start.trying) {
+    return;
+  }
+  g_safe_start.trying = false;
+  ConfirmSafeStart(g_safe_start_config);
+  REXLOG_INFO("safe start: this launch got going; its \"Next start\" settings stay");
+}
+
 }  // namespace
 
 App::App(rex::ui::WindowedAppContext& ctx, std::string_view name, rex::PPCImageInfo ppc_info,
@@ -72,10 +112,43 @@ App::App(rex::ui::WindowedAppContext& ctx, std::string_view name, rex::PPCImageI
   SetTheme(theme_);
 }
 
+void App::OnConfigurePaths(rex::PathConfig& paths) {
+  rex::ReXApp::OnConfigurePaths(paths);
+  g_safe_start_config = paths.config_path;
+  g_safe_start = CheckSafeStart(paths.config_path);  // logged in OnPostSetup, once logging is up
+}
+
 void App::OnPostSetup() {
   SetupToasts(
       imgui_drawer(), immediate_drawer(), runtime(),
       [this](std::function<void()> work) { RunOnUiThread(std::move(work)); }, options_.ready);
+  if (!g_safe_start.problem.empty()) {
+    REXLOG_WARN("safe start: {}", g_safe_start.problem);
+  }
+  if (!g_safe_start.restored.empty()) {
+    std::string keys;
+    for (const std::string& key : g_safe_start.restored) {
+      keys += (keys.empty() ? "" : ", ") + key;
+    }
+    REXLOG_WARN("safe start: the last launch tried \"Next start\" settings and never got going; "
+                "put back: {}",
+                keys);
+    ShowNotice({.caption = "Settings put back",
+                .text = "The last start didn't finish, so the settings marked Next start went "
+                        "back to the ones that worked."});
+  }
+  if (g_safe_start.trying) {
+    REXLOG_INFO("safe start: this launch tries \"Next start\" settings");
+    if (options_.ready && imgui_drawer()) {
+      g_safe_start_watch = std::make_unique<SafeStartWatch>(
+          imgui_drawer(), options_.ready, [this] {
+            RunOnUiThread([] {
+              GotGoing();
+              g_safe_start_watch.reset();
+            });
+          });
+    }
+  }
   // The runtime stops reading controllers while the mouse is over one of its overlays. Keep
   // reading them while the panel or the settings menu is open, so the pad works wherever the mouse rests (the game
   // is told a system screen is up meanwhile, see dock_achievements.h).
@@ -126,6 +199,10 @@ void App::OnPostSetup() {
 }
 
 void App::OnPreLaunchModule() {
+  // With no `ready` to wait for, getting this far (window, graphics, runtime) counts.
+  if (!g_safe_start_watch) {
+    GotGoing();
+  }
   if (options_.achievement_toasts) {
     achievements().RegisterNotificationCallback(
         [](const rex::system::AchievementEvent& event) { ShowAchievement(event.achievement); });
@@ -141,6 +218,7 @@ void App::OnConfigureFonts(ImFontAtlas* atlas) {
 }
 
 void App::OnShutdown() {
+  g_safe_start_watch.reset();
   ShutdownSettingsMenu();
   SetupPadWatch(nullptr);
   ShutdownPerformanceOverlay();

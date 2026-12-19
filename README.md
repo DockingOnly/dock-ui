@@ -234,7 +234,18 @@ Only the setting's own line is written; the rest of the file stays as it was. A 
 reads only at launch (Display, Upscaling, Render resolution, Multisampling, FXAA) is marked
 "Next start": the choice is saved and the running value stays until the game restarts.
 The sheet offers to restart now (`App::RestartGame` on Windows: the same command line, the new run
-waiting for this one to end). A setting given on the command line or by the environment shows as
+waiting for this one to end).
+
+"Next start" changes get a safe start (`<dock/dock_config_file.h>`). Before one is saved, the
+menu notes the line it replaces in `<game>.toml.safe-start`. The next launch marks the note
+tried before the SDK reads the settings file. Once that launch reaches `AppOptions::ready`
+(without `ready`, once the game module is about to launch), the note is dropped. A launch that
+finds the note already marked tried follows one that never got going: it crashed, hung or was
+closed first. That launch writes the noted lines back before the SDK reads them, and a toast
+says so. A game that moves its settings file in `OnConfigurePaths` sets `paths.config_path`
+before it calls `dock::App`'s version.
+
+A setting given on the command line or by the environment shows as
 "Set at launch". Restore defaults takes each row's lines out of the file. A row whose setting
 this SDK doesn't have is left out. The footer points to the SDK's own window (F4) for every other
 setting.

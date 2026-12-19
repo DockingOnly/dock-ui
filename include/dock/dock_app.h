@@ -18,7 +18,9 @@
 // (F9: a frame counter, then a window with frame times and latency) and clean shutdown.
 // `.settings_menu = true` adds the settings menu (F1): the SDK's display, graphics, audio and
 // controls settings in Dock UI's settings sheet, saved to the game's settings file
-// (dock_settings_menu.h).
+// (dock_settings_menu.h). Its "Next start" changes get a safe start: a launch that tries them and
+// never reaches `ready` (it crashes, hangs or is closed first) hands the next launch the settings
+// that last worked, with a toast saying so (dock_config_file.h).
 //
 // The performance overlay needs one line from the game: dock::perf::FrameSwapped() where it
 // hands each frame to the GPU (its D3D swap hook). Input reads are counted for it here.
@@ -30,6 +32,9 @@
 //     dock::App::OnPostSetup();
 //     ... the game's own setup ...
 //   }
+//
+// One exception: a game that moves its settings file in OnConfigurePaths sets
+// paths.config_path before it calls dock::App's version, which looks beside it for safe start.
 
 #pragma once
 
@@ -87,6 +92,9 @@ class App : public rex::ReXApp {
   void OnConfigureFonts(ImFontAtlas* atlas) override;
   // Drops the toasts, the settings menu and the performance overlay before the drawers go.
   void OnShutdown() override;
+  // Safe start: before the SDK reads the settings file, puts back the settings that last worked
+  // if the last launch tried "Next start" changes and never reached `ready`.
+  void OnConfigurePaths(rex::PathConfig& paths) override;
   // Notes the settings file, for the settings menu to save to.
   std::optional<rex::PathConfig> OnFinalizePaths(const rex::PathConfig& defaults,
                                                  std::function<void(rex::PathConfig)> resume)
