@@ -92,6 +92,7 @@ IconTexture Icon(uint32_t image_id) {
   if (auto it = g_textures.find(image_id); it != g_textures.end()) {
     return it->second ? IconTexture(it->second.get()) : IconTexture{};
   }
+  if (!ImGui::GetCurrentContext()) return IconTexture{};  // outside a frame: try again in one
   std::unique_ptr<ImTextureData>& texture = g_textures[image_id];
 #if DOCK_HAS_STB_IMAGE
   std::vector<uint8_t> bytes;
@@ -103,7 +104,7 @@ IconTexture Icon(uint32_t image_id) {
   stbi_uc* rgba = bytes.empty() ? nullptr
                                 : stbi_load_from_memory(bytes.data(), int(bytes.size()), &w, &h,
                                                         &channels, 4);
-  if (rgba && w > 0 && h > 0 && ImGui::GetCurrentContext()) {
+  if (rgba && w > 0 && h > 0) {
     texture = std::make_unique<ImTextureData>();
     texture->Create(ImTextureFormat_RGBA32, w, h);
     std::memcpy(texture->GetPixels(), rgba, size_t(w) * size_t(h) * 4);

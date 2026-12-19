@@ -47,7 +47,8 @@ struct AchievementItem {
 };
 
 struct AchievementsSheetOptions {
-  // The list, in the game's order. Read when the sheet opens and on Refresh. UI thread.
+  // The list, in the order shown. Read at the first Draw after Open or Refresh (inside the frame,
+  // so it may make icon textures). UI thread.
   std::function<std::vector<AchievementItem>()> list;
   // The key that toggles the panel, for the footer ("F7"); empty: "Close" alone.
   std::string close_key;

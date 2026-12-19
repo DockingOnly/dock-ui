@@ -80,6 +80,7 @@ std::string FormatDay(uint64_t filetime) {
 struct AchievementsSheet::State {
   AchievementsSheetOptions o;
   std::vector<AchievementItem> list;
+  bool stale = true;  // read the list at the next Draw
   float s = 1.0f;  // pixels per unit this frame
   float opened = -1.0f;
   float last_frame = -1.0f;
@@ -202,9 +203,9 @@ void AchievementsSheet::Open() {
 
 void AchievementsSheet::Close() { s_->Close(); }
 bool AchievementsSheet::closing() const { return s_->closing; }
-void AchievementsSheet::Refresh() {
-  if (s_->o.list) s_->list = s_->o.list();
-}
+// Read at the next Draw, inside the host's frame: a list that makes icon textures needs ImGui's
+// context, which a host may only set while it draws.
+void AchievementsSheet::Refresh() { s_->stale = true; }
 void AchievementsSheet::SetPad(const PadState& pad) { s_->pad = pad; }
 void AchievementsSheet::SetPadHints(bool pad) { s_->pad_hints = pad; }
 void AchievementsSheet::Send(SheetInput input) { s_->sent.push_back(input); }
@@ -213,6 +214,10 @@ bool AchievementsSheet::Draw(ImGuiIO& io) {
   State& st = *s_;
   const Theme& t = GetTheme();
   const float now = float(ImGui::GetTime());
+  if (st.stale) {
+    st.stale = false;
+    if (st.o.list) st.list = st.o.list();
+  }
   if (st.opened < 0.0f) st.opened = now;
   const float age = now - st.opened;
   const float dt = st.last_frame < 0.0f ? 0.0f : std::min(now - st.last_frame, 0.1f);
