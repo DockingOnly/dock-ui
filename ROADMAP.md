@@ -35,8 +35,8 @@
 - [ ] Key rebinding rows (press a key to bind) in the sheet
 - [x] Controller prompts that match the pad (`dock_pad.h`, `{pad:A}`): Xbox, PlayStation and
       Nintendo glyphs across the sheet, the achievements panel and toasts (Dec 13 2026)
-- [ ] Report the controller used last from the SDK's SDL driver (`dock::ReportPad`), so a PC
-      with two kinds connected shows the one in the player's hands
+- [x] Prompts follow the controller pressed last, with two kinds connected (`dock_input.h` on
+      SDK 0.10, `rex13/dock_pads.h` on 0.13; Dec 13 2026)
 - [x] A performance overlay (`dock::DebugWindow`, `dock::perf`; F9 on `dock::App` cycles a frame
       counter, a window and off): frame rate, frame time graph, lows, jitter, pacing, measured
       input latency, frame generation rate (Dec 13 2026). Each game adds

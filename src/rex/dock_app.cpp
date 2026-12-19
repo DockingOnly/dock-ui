@@ -3,6 +3,7 @@
 #include <dock/dock_app.h>
 
 #include <cstdlib>
+#include <memory>
 #include <string>
 #include <utility>
 
@@ -18,6 +19,7 @@
 
 #include <rex/cvar.h>
 #include <rex/filesystem.h>
+#include <rex/input/device_assignment.h>
 #include <rex/input/input_system.h>
 #include <rex/logging.h>
 #include <rex/runtime.h>
@@ -28,6 +30,7 @@
 #include <rex/ui/ui_event.h>
 
 #include <dock/dock_achievements.h>
+#include <dock/dock_input.h>
 #include <dock/dock_perf.h>
 #include <dock/dock_performance.h>
 #include <dock/dock_settings_menu.h>
@@ -78,16 +81,20 @@ void App::OnPostSetup() {
   // is told a system screen is up meanwhile, see dock_achievements.h).
   //
   // The drivers ask this each time the game reads a controller, so it also marks the input
-  // reads the performance window measures latency from.
-  if (auto* input = static_cast<rex::input::InputSystem*>(runtime()->input_system());
-      input && imgui_drawer()) {
-    input->SetActiveCallback([this] {
-      if (!SettingsMenuReadingPads()) {
-        perf::InputRead();
-      }
-      return AchievementsPanelOpen() || SettingsMenuOpen() ||
-             !imgui_drawer()->GetIO().WantCaptureMouse;
-    });
+  // reads the performance window measures latency from, and looks for the controller pressed
+  // last, whose buttons the prompts show (dock_input.h).
+  if (auto* input = static_cast<rex::input::InputSystem*>(runtime()->input_system())) {
+    input->SetDeviceAssignment(WatchPadAssignment(std::make_unique<rex::input::SlotAssignment>()));
+    SetupPadWatch(input);
+    if (imgui_drawer()) {
+      input->SetActiveCallback([this] {
+        if (!SettingsMenuReadingPads()) {
+          OnInputRead();
+        }
+        return AchievementsPanelOpen() || SettingsMenuOpen() ||
+               !imgui_drawer()->GetIO().WantCaptureMouse;
+      });
+    }
   }
 
   if (options_.performance_window && imgui_drawer()) {
@@ -135,6 +142,7 @@ void App::OnConfigureFonts(ImFontAtlas* atlas) {
 
 void App::OnShutdown() {
   ShutdownSettingsMenu();
+  SetupPadWatch(nullptr);
   ShutdownPerformanceOverlay();
   ShutdownAchievementsPanel();
   ShutdownToasts();

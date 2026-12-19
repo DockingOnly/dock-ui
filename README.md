@@ -13,8 +13,8 @@ ones get it back-ported (see [ROADMAP.md](ROADMAP.md)).
 | Layer | Path | Needs | Gives you |
 |---|---|---|---|
 | Core | `include/dock/dock_ui.h`, `dock_settings.h`, `dock_pad.h`, `dock_perf.h`, `dock_debug_window.h`, `dock_toast_stack.h`, `src/core` | ImGui | Theme, fonts, glass card/chip, ring, badges, key caps, controller button prompts that match the pad, easing and spring; the in-game PC settings sheet; the toast cards; the performance overlay (frame counter and window) and the frame timing behind it |
-| ReX | `include/dock/dock_app.h`, `dock_toasts.h`, `dock_achievements.h`, `dock_performance.h`, `dock_settings_menu.h`, `src/rex` | ReXGlue SDK | One-step setup (`dock::App`), stacked toasts, achievement unlock toasts, the achievements panel with controller support, the performance overlay on F9, the settings menu on F1 (the SDK's common settings, saved to the game's .toml) |
-| ReX 0.13 | `include/dock/rex13/dock_performance.h`, `dock_settings_menu.h`, `dock_toasts.h`, `src/rex13` | ReXGlue SDK 0.13 | The performance overlay on F9, the settings menu on F1 (NHL Legacy's, on the SDK's settings registry) and toasts (notices), as SDK 0.13 overlays |
+| ReX | `include/dock/dock_app.h`, `dock_toasts.h`, `dock_achievements.h`, `dock_performance.h`, `dock_settings_menu.h`, `dock_input.h`, `src/rex` | ReXGlue SDK | One-step setup (`dock::App`), stacked toasts, achievement unlock toasts, the achievements panel with controller support, the performance overlay on F9, the settings menu on F1 (the SDK's common settings, saved to the game's .toml), prompts that follow the pad pressed last |
+| ReX 0.13 | `include/dock/rex13/dock_performance.h`, `dock_settings_menu.h`, `dock_toasts.h`, `dock_pads.h`, `src/rex13` | ReXGlue SDK 0.13 | The performance overlay on F9, the settings menu on F1 (NHL Legacy's, on the SDK's settings registry) and toasts (notices), as SDK 0.13 overlays; prompts that follow the pad pressed last |
 | WPF | `wpf/Dock.Wpf` (library) | .NET 8 WPF | Launcher glass cards, buttons and type matching the in-game glass, live accent switch, real backdrop blur, the achievements page and toasts |
 
 The design language is written down in [docs/STYLE.md](docs/STYLE.md). Every layer follows it.
@@ -98,12 +98,20 @@ dock::ShowNotice({.caption = "Settings", .text = "{F1}  or {pad:Back} + {pad:Sta
 "Press " + dock::PadButtonName(dock::PadButton::kY) + " again"   // "Press Triangle again"
 ```
 
-By default (`PadStyle::kAuto`) the style follows the connected controllers, checked at most every
-2 s: Sony's give PlayStation, Nintendo's give Nintendo, anything else Xbox. `RECOMPLAUNCHER_PAD`
-counts when neither is seen (Steam Input can hide one). A game with its own prompt setting passes
-it on with `dock::SetPadStyle` (`dock::ParsePadStyle("playstation")`); one that knows the
-controller used last reports its USB ids with `dock::ReportPad(vendor, product)`
-(`<dock/dock_pad.h>`).
+By default (`PadStyle::kAuto`) the style follows **the controller pressed last**, so with an Xbox
+and a PlayStation pad both connected the prompts change with the one in use. `dock::App` watches
+for it by itself (`<dock/dock_input.h>`: it wraps the SDK's device assignment to learn each pad's
+name and USB ids, and looks at each player's state during the game's own controller reads). On
+SDK 0.13, `dock::rex13::WatchPads(GetInput())` and `dock::PollPads()` once a frame do the same
+through the SDK's `GetPadInfo` (`<dock/rex13/dock_pads.h>`).
+
+Before any pad is pressed, or once the one pressed last is unplugged, it goes by the connected
+controllers, checked at most every 2 s: Sony's give PlayStation, Nintendo's give Nintendo,
+anything else Xbox. `RECOMPLAUNCHER_PAD` counts when neither is seen (Steam Input can hide one).
+A game with its own prompt setting passes it on with `dock::SetPadStyle`
+(`dock::ParsePadStyle("playstation")`), which overrides all of it. A game that sets its own
+device assignment after `dock::App`'s setup wraps it, `dock::WatchPadAssignment(...)`, and a game
+that replaces `dock::App`'s active callback calls `dock::OnInputRead()` from its own.
 
 ### Fonts
 
