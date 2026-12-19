@@ -101,7 +101,7 @@ float ToastStack::Seconds(const Item& item) {
 }
 
 void ToastStack::DrawUnlock(ImDrawList* dl, const Item& item, ImVec2 min, float life,
-                            ImTextureID texture) {
+                            IconTexture texture) {
   const Theme& t = GetTheme();
   const Unlock& a = item.achievement;
   const ImVec2 max(min.x + kAchievementWidth, min.y + kAchievementHeight);
@@ -206,7 +206,7 @@ void ToastStack::Clear() {
 }
 
 bool ToastStack::Draw(ImGuiIO& io, bool ready,
-                      const std::function<ImTextureID(const Unlock&)>& icon) {
+                      const std::function<IconTexture(const Unlock&)>& icon) {
   std::lock_guard lock(mutex_);
   const float now = clock_ ? float(clock_()) : Now();
 
@@ -251,7 +251,7 @@ bool ToastStack::Draw(ImGuiIO& io, bool ready,
     const ImVec2 min(std::round((io.DisplaySize.x - size.x) * 0.5f), std::round(item.y + lift));
     // Each card fades by its own morph (MorphAt).
     if (item.unlock) {
-      DrawUnlock(dl, item, min, life, icon ? icon(item.achievement) : ImTextureID{});
+      DrawUnlock(dl, item, min, life, icon ? icon(item.achievement) : IconTexture{});
     } else {
       DrawNotice(dl, item, min, life);
     }

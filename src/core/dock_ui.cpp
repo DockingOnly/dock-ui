@@ -1171,12 +1171,12 @@ void DrawBadge(ImDrawList* dl, ImVec2 c, float r, bool done, float alpha) {
   }
 }
 
-void DrawIcon(ImDrawList* dl, ImTextureID texture, ImVec2 min, float size, float alpha,
+void DrawIcon(ImDrawList* dl, IconTexture texture, ImVec2 min, float size, float alpha,
               float grey) {
   const Theme& t = g_theme;
   const ImVec2 max(min.x + size, min.y + size);
   const float rounding = size * 0.25f;
-  if (!texture) {
+  if (!HasTexture(texture)) {
     dl->AddRectFilled(min, max, Col(t.raised, alpha), rounding);
     return;
   }

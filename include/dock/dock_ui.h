@@ -177,8 +177,21 @@ void DrawLock(ImDrawList* dl, ImVec2 center, float size, ImU32 color);
 void DrawCross(ImDrawList* dl, ImVec2 center, float size, ImU32 color, float thickness);
 // A round badge (check for done, lock for locked) sitting on an icon's corner.
 void DrawBadge(ImDrawList* dl, ImVec2 center, float radius, bool done, float alpha);
-// An image with rounded corners; `grey` > 0 darkens it towards the surface (locked).
-void DrawIcon(ImDrawList* dl, ImTextureID texture, ImVec2 min, float size, float alpha,
+// An icon's texture: with ImGui 1.92's textures, an ImTextureData the host made (SDK 0.13's
+// achievement icons) or a backend's id; before them, the id.
+#ifdef IMGUI_HAS_TEXTURES
+using IconTexture = ImTextureRef;
+inline bool HasTexture(const IconTexture& t) {
+  return t._TexData != nullptr || t._TexID != ImTextureID_Invalid;
+}
+#else
+using IconTexture = ImTextureID;
+inline bool HasTexture(const IconTexture& t) { return t != IconTexture{}; }
+#endif
+
+// An image with rounded corners; `grey` > 0 darkens it towards the surface (locked). No
+// texture: a plain well.
+void DrawIcon(ImDrawList* dl, IconTexture texture, ImVec2 min, float size, float alpha,
               float grey = 0.0f);
 // A light band that sweeps across a rectangle once as `t` goes 0 to 1.
 void DrawSheen(ImDrawList* dl, ImVec2 min, ImVec2 max, float t, float strength,

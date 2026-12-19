@@ -32,7 +32,12 @@
       the game's .toml, and a restart for "Next start" changes (`dock_settings_menu.h`; Dec 18 2026)
 - [ ] A safe start for the menu's "Next start" video rows: put them back after a launch that
       never reaches `AppOptions::ready` (nbajam's video.pending does this for its own rows)
-- [ ] Key rebinding rows (press a key to bind) in the sheet
+- [x] Key rebinding rows (press a key to bind) in the sheet (Dec 18 2026): `SettingRow::keys` and
+      `SettingRow::listen` in the core; the host reads the key. On SDK 0.13,
+      `dock::rex13::KeyRows` builds them for the menus' keys (`ui.bind.*`) and the keyboard as a
+      controller (`hid.keybind_*`), reading keys from ImGui (the SDK's key capture sees none while
+      a menu holds the keyboard). Controller buttons can't be remapped: SDK 0.13 has no setting
+      for it
 - [x] Controller prompts that match the pad (`dock_pad.h`, `{pad:A}`): Xbox, PlayStation and
       Nintendo glyphs across the sheet, the achievements panel and toasts (Dec 13 2026)
 - [x] Prompts follow the controller pressed last, with two kinds connected (`dock_input.h` on
@@ -50,11 +55,18 @@
 - [ ] NHL Legacy on `dock::rex13::InstallSettingsMenu`: `nhllegacy_menu.cpp` keeps only its own
       rows (frame rate, refresh rate, button prompts, check volume) and drops its copy of the menu.
       Not done from Dock UI: it is NHL Legacy's change to make and test in the game
-- [ ] Achievement unlock toasts and the achievements panel on SDK 0.13. Needs an SDK patch: the
-      SDK's own unlock toast is always created (`UISystem::AttachTitle`), the `achievements`
-      overlay name is the SDK's, and achievement icons are decoded only inside it
-      (`IAchievementRegistry` is implemented by the private `TitleContext`). The patch would let a
-      title turn the SDK's toast off and hand over the icon bytes
+- [x] Achievement unlock toasts and the achievements panel on SDK 0.13 (Dec 18 2026,
+      `dock_ui_rex13`, `dock::rex13::InstallAchievements`): the list and unlocks from the title's
+      achievement manager, icons from its XDBF (`GetTitleXDBF`), XN_SYS_UI while open, the list
+      and icons written for `Dock.Wpf`'s page. The panel itself is core
+      (`dock::AchievementsSheet`). Needs NHL Legacy's SDK patch 0027, which lets a program take the
+      `achievements` overlay and turn the SDK's toast off (`ui.achievement_toast`)
+- [x] `dock::rex13::App` (Dec 18 2026): an SDK 0.13 game derives from it, as SDK 0.10 games do
+      from `dock::App`: theme and fonts, toasts, the achievements panel, the performance overlay
+      when asked for
+- [ ] `dock::rex13::WatchPads` reads pads through `IInputSystem::GetState`, which can deadlock
+      from the UI thread (NHL Legacy found it, LOG 2026-12-14). Read them through SDL as
+      `src/rex13/dock_host_pad.cpp` does, before a game uses it
 - [ ] Frame generation in the SDK, so the window's frame gen row has something to report
 - [x] Real backdrop blur in launchers (`wpf/Dock.Wpf/DockGlass.cs`)
 - [x] Real backdrop blur in game, via an SDK render pass (`patches/rexglue/0031`, D3D12;
@@ -69,5 +81,5 @@
 | nbajam-recomp (OFE Plus) | ReX | Done (Dec 10 2026) | Done (Dec 10 2026) | Branch `claude/youthful-curie-36utn6` (Dec 13 2026), on the settings menu branch: F9, Settings > Display row, latency | First game on `dock::App`; unlock toasts stay out while RecompLauncher shows its popup. The game writes `584111EC.list.json` and icons for the launcher's page  |
 | blur-recomp | ReX | Not yet | none | — |  |
 | nflblitz-recomp | ReX | Not yet | none | — |  |
-| nhl legacy recomp | ReX (SDK 0.13) | Core only | none | Branch `claude/youthful-curie-36utn6` (Dec 13 2026): F9 via `dock_ui_rex13`, menu row; no latency (no pad-read call in SDK 0.13) | Its F1 settings menu runs on `dock::SettingsSheet` (which it gave Dock UI). Dock UI now has that menu and toasts for SDK 0.13 (`dock::rex13`, Dec 18 2026); moving the game onto them is still open. Achievements need an SDK patch  |
+| nhl legacy recomp | ReX (SDK 0.13) | Done (Dec 18 2026) | Not yet (M6) | F9 via `dock_ui_rex13`, menu row; no latency (no pad-read call in SDK 0.13) | On `dock::rex13::App` (branch `claude/rex13-app`): toasts, the achievements panel (F7, SDK patch 0027), key rows in its own F1 menu, which still keeps its own copy of the menu  |
 | mgtt / switch / lbp / automodellista | not ReX | Core only | none | — | Need their own toast host; the core layer works anywhere ImGui does  |

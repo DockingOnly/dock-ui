@@ -17,6 +17,8 @@
 
 #include <imgui.h>
 
+#include <dock/dock_ui.h>
+
 namespace dock {
 
 struct Notice {
@@ -52,7 +54,7 @@ class ToastStack {
   // Draws the toasts into the foreground. `ready`: whether the game has shown its first frame
   // (until then toasts wait, so none is spent on a black window). `icon` gives an unlock's icon
   // texture, or none (a plain badge shows). Returns false once nothing is left to draw. UI thread.
-  bool Draw(ImGuiIO& io, bool ready, const std::function<ImTextureID(const Unlock&)>& icon = {});
+  bool Draw(ImGuiIO& io, bool ready, const std::function<IconTexture(const Unlock&)>& icon = {});
 
  private:
   struct Item {
@@ -70,7 +72,7 @@ class ToastStack {
   static float Seconds(const Item& item);
   static void DrawNotice(ImDrawList* dl, const Item& item, ImVec2 min, float life);
   static void DrawUnlock(ImDrawList* dl, const Item& item, ImVec2 min, float life,
-                         ImTextureID texture);
+                         IconTexture texture);
 };
 
 }  // namespace dock

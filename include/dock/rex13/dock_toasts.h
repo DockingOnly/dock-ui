@@ -5,8 +5,9 @@
 //   dock::rex13::ShowNotice({.caption = "Screenshot saved", .text = "In the screenshots folder."});
 //   dock::rex13::UninstallToasts();                    // before the UI system goes
 //
-// Notices only. Achievement unlocks keep the SDK's own toast on this SDK: it is always on, and
-// the achievement icons are only decoded inside the SDK (see ROADMAP.md).
+// Unlocks: dock::rex13::InstallAchievements (dock_achievements.h) sends them here, with their
+// icons, once the SDK's own unlock toast is off (ui.achievement_toast, SDK patch 0027 in NHL
+// Legacy's patches/rexglue-sdk-0.13).
 
 #pragma once
 
@@ -24,6 +25,9 @@ struct ToastOptions {
   // Whether the game has shown its first frame: until then toasts wait, so none is spent on a
   // black window. Null: they show at once. UI thread.
   std::function<bool()> ready;
+  // Whether toasts show at all (autoplay runs keep them quiet, so shots don't change). Read as
+  // each toast arrives. Null: always.
+  std::function<bool()> enabled;
 };
 
 // Call once on the UI thread after the UI system exists.
@@ -33,5 +37,9 @@ void UninstallToasts();
 
 // Any thread. Before InstallToasts, the notice waits for it.
 void ShowNotice(Notice notice);
+// An achievement unlock: the reward colour, its icon and a sweep of light. Any thread.
+void ShowUnlock(Unlock unlock);
+// Where an unlock's icon comes from (dock_achievements.cpp's icon cache). UI thread.
+void SetUnlockIcons(std::function<IconTexture(const Unlock&)> icons);
 
 }  // namespace dock::rex13

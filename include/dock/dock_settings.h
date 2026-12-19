@@ -34,6 +34,27 @@
 
 namespace dock {
 
+struct PadState;
+
+// How a key row's listening for a new key ended, so far.
+enum class ListenResult { kWaiting, kBound, kCanceled };
+
+// What a key row (SettingRow::keys) does when the player asks to change it. The host knows how
+// to read the next key (an SDK's key capture, or ImGui's keys); the sheet only asks.
+struct KeyListen {
+  // Starts listening for the next key.
+  std::function<void()> begin;
+  // Every frame while listening, with the host's controller (SettingsSheet::SetPad). kWaiting
+  // until a key was taken (kBound) or the player gave up (kCanceled); `message`, if set, shows in
+  // the footer ("Space moved here from Jump"). B on the controller cancels without asking.
+  std::function<ListenResult(const PadState& pad, std::string* message)> poll;
+  // Listening stopped, however it ended: poll's answer, the sheet closing, B on the controller.
+  std::function<void()> end;
+  // Delete or Backspace on the focused row: unbinds every key of it. Returns an empty string,
+  // or what went wrong. Null: they do nothing.
+  std::function<std::string()> clear;
+};
+
 // One setting, in the player's words.
 struct SettingRow {
   // The tab it sits under. Sections show in the order their first row comes.
@@ -53,6 +74,13 @@ struct SettingRow {
   // A button row (no choices): the button's text ("Open", "Show / hide") and what it does.
   std::string button;
   std::function<void()> press;
+
+  // A key row (no choices, no button): "press a key to bind". It shows the keys bound now as
+  // key caps ("Space", "LMB", "pad:A"; dock::DrawKeyCap's names), the first being the one A or
+  // Enter replaces, and "None" when there are none. A / Enter / a click listen for a new key
+  // (`listen`); Esc or B gives up.
+  std::function<std::vector<std::string>()> keys;
+  KeyListen listen;
 
   // The value takes effect when the game next starts: the row is marked "Next start", and
   // "Restart to apply" once its value differs from the one the game started with (and, with

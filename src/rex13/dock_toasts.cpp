@@ -16,6 +16,7 @@ namespace {
 ToastStack g_stack;
 rex::ui::IUISystem* g_ui = nullptr;  // UI thread
 ToastOptions g_options;
+std::function<IconTexture(const Unlock&)> g_icons;  // UI thread
 rex::ScopeGuard g_shown;  // the dialog, while toasts are up; UI thread
 bool g_added = false;     // UI thread
 
@@ -28,7 +29,7 @@ class ToastDialog final : public rex::ui::DialogBase {
                 g_ui && g_ui->IsOverlayBackdropAvailable());
 #endif
     const bool ready = !g_options.ready || g_options.ready();
-    if (!g_stack.Draw(io, ready)) {
+    if (!g_stack.Draw(io, ready, g_icons)) {
       // The guard takes effect at once, even in here.
       g_added = false;
       g_shown.Reset();
@@ -59,12 +60,22 @@ void UninstallToasts() {
   g_added = false;
   g_shown.Reset();
   g_ui = nullptr;
+  g_icons = nullptr;
   g_stack.Clear();
 }
 
 void ShowNotice(Notice notice) {
+  if (g_options.enabled && !g_options.enabled()) return;
   g_stack.Push(std::move(notice));
   if (rex::ui::IUISystem* ui = g_ui) ui->PostTask([] { EnsureShown(); });
 }
+
+void ShowUnlock(Unlock unlock) {
+  if (g_options.enabled && !g_options.enabled()) return;
+  g_stack.Push(std::move(unlock));
+  if (rex::ui::IUISystem* ui = g_ui) ui->PostTask([] { EnsureShown(); });
+}
+
+void SetUnlockIcons(std::function<IconTexture(const Unlock&)> icons) { g_icons = std::move(icons); }
 
 }  // namespace dock::rex13

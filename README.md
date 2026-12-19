@@ -14,7 +14,7 @@ ones get it back-ported (see [ROADMAP.md](ROADMAP.md)).
 |---|---|---|---|
 | Core | `include/dock/dock_ui.h`, `dock_settings.h`, `dock_pad.h`, `dock_perf.h`, `dock_debug_window.h`, `dock_toast_stack.h`, `src/core` | ImGui | Theme, fonts, glass card/chip, ring, badges, key caps, controller button prompts that match the pad, easing and spring; the in-game PC settings sheet; the toast cards; the performance overlay (frame counter and window) and the frame timing behind it |
 | ReX | `include/dock/dock_app.h`, `dock_toasts.h`, `dock_achievements.h`, `dock_performance.h`, `dock_settings_menu.h`, `dock_input.h`, `src/rex` | ReXGlue SDK | One-step setup (`dock::App`), stacked toasts, achievement unlock toasts, the achievements panel with controller support, the performance overlay on F9, the settings menu on F1 (the SDK's common settings, saved to the game's .toml), prompts that follow the pad pressed last |
-| ReX 0.13 | `include/dock/rex13/dock_performance.h`, `dock_settings_menu.h`, `dock_toasts.h`, `dock_pads.h`, `src/rex13` | ReXGlue SDK 0.13 | The performance overlay on F9, the settings menu on F1 (NHL Legacy's, on the SDK's settings registry) and toasts (notices), as SDK 0.13 overlays; prompts that follow the pad pressed last |
+| ReX 0.13 | `include/dock/rex13/dock_app.h`, `dock_achievements.h`, `dock_keys.h`, `dock_performance.h`, `dock_settings_menu.h`, `dock_toasts.h`, `dock_pads.h`, `src/rex13` | ReXGlue SDK 0.13 | One-step setup (`dock::rex13::App`), toasts, the achievements panel (F7) and unlock toasts (with NHL Legacy's SDK patch 0027), key rows for the settings sheet, the performance overlay on F9, the settings menu on F1 (NHL Legacy's, on the SDK's settings registry); prompts that follow the pad pressed last |
 | WPF | `wpf/Dock.Wpf` (library) | .NET 8 WPF | Launcher glass cards, buttons and type matching the in-game glass, live accent switch, real backdrop blur, the achievements page and toasts |
 
 The design language is written down in [docs/STYLE.md](docs/STYLE.md). Every layer follows it.
@@ -187,6 +187,12 @@ A row can also be:
   link while changes wait.
 - `locked`: a callback, true while the command line holds the value (shown dimmed as "Set at
   launch").
+- `keys` (with no choices): a key row. It shows the keys bound as key caps, and A, Enter or a
+  click listens for a new one through `listen` (`begin`, then `poll` every frame until it says
+  bound or canceled, then `end`): the host reads the key, so any SDK works. While it listens,
+  ImGui holds the keyboard (the host's hotkeys don't fire), B on the controller gives up and the
+  footer says what to press. Delete or Backspace calls `listen.clear`. `dock::rex13::KeyRows`
+  builds them for SDK 0.13.
 `current` returns -1 when the value is none of the choices ("Custom"). Left and right stop at
 the ends; A, Enter and a click on the value go round. Sections taller than `visible_rows` (8)
 scroll, and the sheet's height follows the section shown.
@@ -291,9 +297,28 @@ dead zones, Controller in the background, Keyboard as a controller, Mouse as the
 
 `dock::rex13::InstallToasts(ui)` once the UI system exists, then
 `dock::rex13::ShowNotice({caption, text, seconds})` from any thread: the same cards as on SDK
-0.10 (both draw `dock::ToastStack`, `<dock/dock_toast_stack.h>`). Achievement unlocks keep the
-SDK's own toast there: SDK 0.13 always shows it, and decodes achievement icons only inside the
-SDK.
+0.10 (both draw `dock::ToastStack`, `<dock/dock_toast_stack.h>`). `ToastOptions::ready` holds
+them until the game's first frame, `enabled` keeps them out of test runs.
+
+### dock::rex13::App, achievements and key rows on SDK 0.13
+
+An SDK 0.13 game derives its app from `dock::rex13::App` (`<dock/rex13/dock_app.h>`) instead of
+`rex::app::TitleApp`, with its theme and `AppOptions` (ready, toasts_enabled, achievements,
+performance). It calls `App`'s hooks where it would call `TitleApp`'s. That gives it the theme and
+fonts, toasts, and the achievements panel on F7 with unlock toasts in place of the SDK's
+(`dock::rex13::InstallAchievements` and friends, `<dock/rex13/dock_achievements.h>`): the list
+and unlocks from the title's achievement manager, icons from its XDBF, the controller read
+through SDL or XInput (never the SDK), XN_SYS_UI while the panel is open, and
+`<user_root>/achievements/<title id>.list.json` with `icons/` for the launcher's achievements
+page. Replacing the SDK's list and toast needs NHL Legacy's SDK patch 0027
+(`patches/rexglue-sdk-0.13/0027-title-achievements-ui.patch` in nhl-legacy-recomp); without it the
+SDK keeps its own and the log says so. `ShowAchievements(true)` opens the panel from a menu row.
+
+Key rows ("press a key") go in any settings sheet: `dock::rex13::KeyRows(input, {...})`
+(`<dock/rex13/dock_keys.h>`) gives a row per menu key (`ui.bind.<overlay>`) and per controller
+button of the keyboard-as-controller mode (`hid.keybind_*`). Enter or A listens, Escape or B
+gives up, Delete unbinds; a key another row had moves to the new row. `KeyRowSettings` lists their
+settings for Restore defaults.
 
 ### Performance overlay
 

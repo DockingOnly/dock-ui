@@ -15,6 +15,7 @@
 
 #include <imgui.h>
 
+#include <dock/dock_achievements_sheet.h>
 #include <dock/dock_config_file.h>
 #include <dock/dock_settings.h>
 #include <dock/dock_toast_stack.h>
@@ -540,6 +541,109 @@ void TestToastsClear() {
   CHECK(!DrawToasts(stack));
 }
 
+// --- Key rows ------------------------------------------------------------------------------------
+
+struct Listener {
+  int begun = 0, polls = 0, ended = 0;
+  dock::ListenResult answer = dock::ListenResult::kWaiting;
+  std::string message;
+};
+
+dock::SettingRow KeyRow(std::string label, Listener& l) {
+  dock::SettingRow r;
+  r.section = "Keys";
+  r.label = std::move(label);
+  r.keys = [] { return std::vector<std::string>{"Space"}; };
+  r.listen.begin = [&l] { ++l.begun; };
+  r.listen.poll = [&l](const dock::PadState&, std::string* message) {
+    ++l.polls;
+    *message = l.message;
+    return l.answer;
+  };
+  r.listen.end = [&l] { ++l.ended; };
+  return r;
+}
+
+void TestKeyRowAcceptListens() {
+  Listener l;
+  dock::SettingsSheet sheet;
+  Open(sheet, {KeyRow("Jump key", l)});
+  Press(sheet, dock::SheetInput::kAccept);
+  CHECK_EQ(l.begun, 1);
+  Frame([&](ImGuiIO& io) { return Draw(sheet, io); });
+  CHECK(l.polls >= 1);
+  CHECK_EQ(l.ended, 0);
+  l.answer = dock::ListenResult::kBound;
+  Frame([&](ImGuiIO& io) { return Draw(sheet, io); });
+  CHECK_EQ(l.ended, 1);
+  const int polls = l.polls;
+  Frame([&](ImGuiIO& io) { return Draw(sheet, io); });
+  CHECK_EQ(l.polls, polls);  // done listening
+}
+
+void TestKeyRowPadBCancels() {
+  Listener l;
+  dock::SettingsSheet sheet;
+  Open(sheet, {KeyRow("Shoot key", l)});
+  Press(sheet, dock::SheetInput::kAccept);
+  dock::PadState pad;
+  pad.connected = true;
+  sheet.SetPad(pad);
+  Frame([&](ImGuiIO& io) { return Draw(sheet, io); });
+  pad.buttons = dock::PadState::kB;
+  sheet.SetPad(pad);
+  Frame([&](ImGuiIO& io) { return Draw(sheet, io); });
+  CHECK_EQ(l.ended, 1);
+  CHECK(Frame([&](ImGuiIO& io) { return Draw(sheet, io); }));  // still open: B only stopped listening
+}
+
+void TestKeyRowCloseStopsListening() {
+  Listener l;
+  dock::SettingsSheet sheet;
+  Open(sheet, {KeyRow("Pass key", l)});
+  Press(sheet, dock::SheetInput::kAccept);
+  sheet.Close();
+  CHECK_EQ(l.ended, 1);
+}
+
+void TestKeyRowLeftRightDontListen() {
+  Listener l;
+  dock::SettingsSheet sheet;
+  Open(sheet, {KeyRow("Check key", l)});
+  Press(sheet, dock::SheetInput::kRight);
+  Press(sheet, dock::SheetInput::kLeft);
+  CHECK_EQ(l.begun, 0);
+}
+
+// --- Achievements sheet ----------------------------------------------------------------------------
+
+void TestAchievementsSheetOpensAndFades() {
+  int lists = 0;
+  dock::AchievementsSheet sheet({.list = [&lists] {
+    ++lists;
+    std::vector<dock::AchievementItem> items(3);
+    items[0].label = "Hat trick";
+    items[0].gamerscore = 20;
+    items[0].unlocked = true;
+    items[1].label = "Shutout";
+    items[1].gamerscore = 30;
+    items[2].label = "Overtime winner";
+    items[2].gamerscore = 10;
+    return items;
+  }});
+  sheet.Open();
+  for (int i = 0; i < 5; ++i) CHECK(Frame([&](ImGuiIO& io) { return sheet.Draw(io); }));
+  CHECK(lists >= 1);
+  sheet.Send(dock::SheetInput::kNextSection);
+  sheet.Send(dock::SheetInput::kDown);
+  CHECK(Frame([&](ImGuiIO& io) { return sheet.Draw(io); }));
+  sheet.Close();
+  CHECK(sheet.closing());
+  bool open = true;
+  for (int i = 0; i < 200 && open; ++i) open = Frame([&](ImGuiIO& io) { return sheet.Draw(io); });
+  CHECK(!open);
+}
+
 struct Test {
   const char* name;
   void (*run)();
@@ -580,6 +684,11 @@ const Test kTests[] = {
     {"toasts: three at a time", TestToastsThreeAtATime},
     {"toasts: an unlock asks for its icon", TestToastsUnlockAsksForItsIcon},
     {"toasts: clear", TestToastsClear},
+    {"key rows: accept listens until bound", TestKeyRowAcceptListens},
+    {"key rows: B cancels", TestKeyRowPadBCancels},
+    {"key rows: closing stops listening", TestKeyRowCloseStopsListening},
+    {"key rows: left and right don't listen", TestKeyRowLeftRightDontListen},
+    {"achievements: opens and fades", TestAchievementsSheetOpensAndFades},
 };
 
 }  // namespace

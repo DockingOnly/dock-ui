@@ -136,8 +136,50 @@ struct SettingsSheet::State {
   uint16_t pad_last = 0xFFFF;
   float pad_repeat_at = 0.0f;
   bool chord_down = true;
+  // A key row listening for its new key (an index into rows), or -1.
+  int listening = -1;
+  float listen_since = 0.0f;
 
   // --- Model -------------------------------------------------------------------------------------
+
+  static bool IsKeyRow(const SettingRow& r) { return r.choices.empty() && bool(r.keys); }
+  bool Listening() const { return listening >= 0 && listening < int(rows.size()); }
+
+  void Listen(int index) {
+    SettingRow& r = rows[index];
+    if (Locked(r) || !r.listen.begin || !r.listen.poll) return;
+    listening = index;
+    listen_since = float(ImGui::GetTime());
+    status.clear();
+    r.listen.begin();
+  }
+  // Stops listening without a key (closing, B on the controller).
+  void StopListening(const char* why) {
+    if (!Listening()) return;
+    const int index = listening;
+    listening = -1;
+    if (rows[index].listen.end) rows[index].listen.end();
+    status = why;
+  }
+  // Every frame while listening: the host reads the key. The sheet's own keys wait meanwhile.
+  void PollListen() {
+    const uint16_t held = pad.connected ? pad.buttons : 0;
+    const uint16_t down = held & ~pad_last;
+    pad_last = held;
+    if (down & PadState::kB) {
+      pad_hints = true;
+      StopListening("Not changed");
+      return;
+    }
+    std::string message;
+    const ListenResult result = rows[listening].listen.poll(pad, &message);
+    if (result == ListenResult::kWaiting) return;
+    const int index = listening;
+    listening = -1;
+    if (rows[index].listen.end) rows[index].listen.end();
+    status = !message.empty() ? message : result == ListenResult::kCanceled ? "Not changed" : "";
+    pad_last = 0xFFFF;  // a button that was bound acts only once let go
+  }
 
   const SettingRow* Focused() const {
     if (sections.empty()) return nullptr;
@@ -205,6 +247,11 @@ struct SettingsSheet::State {
     if (Keeping() && index != keep_row) return;
     SettingRow& r = rows[index];
     confirm_until = 0.0f;
+    if (IsKeyRow(r)) {
+      // A key row listens for its new key on a press, not on left or right.
+      if (wrap) Listen(index);
+      return;
+    }
     if (r.choices.empty()) {
       if (r.press) r.press();
       return;
@@ -377,6 +424,27 @@ struct SettingsSheet::State {
   void HandleKeys(ImGuiIO& io) {
     using I = SheetInput;
     constexpr ImGuiKey N = ImGuiKey_None;
+    // A key row listening: every key is the host's to read. A script's close still cancels.
+    // ImGui holds the keyboard meanwhile, so a host's hotkeys (an overlay's key) can be bound
+    // instead of firing.
+    if (Listening()) {
+      ImGui::SetNextFrameWantCaptureKeyboard(true);
+      while (!sent.empty() && Listening()) {
+        const SheetInput in = sent.front();
+        sent.pop_front();
+        if (in == I::kClose) StopListening("Not changed");
+      }
+      if (Listening()) PollListen();
+      return;
+    }
+    // Delete or Backspace unbinds the focused key row.
+    if (Pressed(ImGuiKey_Delete) || Pressed(ImGuiKey_Backspace)) {
+      if (SettingRow* f = const_cast<SettingRow*>(Focused());
+          f && IsKeyRow(*f) && f->listen.clear && !Locked(*f) && !Keeping()) {
+        pad_hints = false;
+        status = f->listen.clear();
+      }
+    }
     // The keyboard.
     const bool shift = io.KeyShift;
     const Bind keys[] = {
@@ -490,6 +558,7 @@ struct SettingsSheet::State {
 
   void Close() {
     if (closing) return;
+    StopListening("");
     Revert("Put back as it was");  // closed without keeping it: the safe choice
     closing = true;
     closed_at = -1.0f;  // taken at the next draw
@@ -743,7 +812,7 @@ struct SettingsSheet::State {
       const bool locked = Locked(r);
       const float vx0 = q.x - U(kValueW + 14.0f);
       const float vx1 = q.x - U(14.0f);
-      if (clicked && !closing) {
+      if (clicked && !closing && !Listening()) {
         row = k;
         pad_hints = false;
         const float mx = io.MousePos.x;
@@ -784,7 +853,7 @@ struct SettingsSheet::State {
         note = "Next start";
       }
       const float note_w = note.empty() ? 0.0f : CaptionWidth(note) + U(12.0f);
-      const float value_left = r.choices.empty() ? vx1 - U(160.0f) : vx0;
+      const float value_left = r.choices.empty() && !IsKeyRow(r) ? vx1 - U(160.0f) : vx0;
       const std::string label =
           FitText(Font::kBody, r.label, value_left - label_x - note_w - U(16.0f));
       Text(dl, Font::kBody, ImVec2(label_x, cy - lh * 0.5f), locked ? t.text_dim : t.text, label);
@@ -793,6 +862,10 @@ struct SettingsSheet::State {
                     Col(note_color, in), note);
       }
 
+      if (IsKeyRow(r)) {  // the keys bound now, as caps on the right, or the prompt for a new one
+        DrawKeys(dl, r, sc.rows[k] == listening, focused, locked, vx0, vx1, cy, lh);
+        continue;
+      }
       if (r.choices.empty()) {  // a button
         if (!r.press) continue;  // nothing to do: just the label
         const std::string text = r.button.empty() ? "Open" : r.button;
@@ -854,6 +927,45 @@ struct SettingsSheet::State {
       const float thumb_y = y0 + (list_h - thumb_h) * (scroll / most);
       dl->AddRectFilled(ImVec2(track_x, thumb_y), ImVec2(track_x + U(3.0f), thumb_y + thumb_h),
                         Col(ImVec4(1, 1, 1, 0.22f), in), U(1.5f));
+    }
+  }
+
+  // A key row's value: its keys as caps, right-aligned in the value's place, or, while it listens,
+  // a glass well in the accent asking for the key, breathing so the wait reads as live.
+  void DrawKeys(ImDrawList* dl, const SettingRow& r, bool listening_here, bool focused, bool locked,
+                float vx0, float vx1, float cy, float lh) const {
+    const Theme& t = GetTheme();
+    if (listening_here) {
+      const float pulse = 0.5f + 0.5f * std::sin((float(ImGui::GetTime()) - listen_since) * 5.0f);
+      const ImVec2 a(vx0, cy - U(19.0f)), b(vx1, cy + U(19.0f));
+      DrawGlass(dl, a, b, in, ImVec4(t.accent.x, t.accent.y, t.accent.z, 0.6f + 0.4f * pulse), -1.0f, 0.0f);
+      const char* ask = pad_hints ? "Press a key on the keyboard" : "Press a key";
+      const float w = MeasureText(Font::kBody, ask).x;
+      Text(dl, Font::kBody, ImVec2((vx0 + vx1 - w) * 0.5f, cy - lh * 0.5f), AccentText(t.accent), ask);
+      return;
+    }
+    const std::vector<std::string> keys = r.keys();
+    if (keys.empty()) {
+      const char* none = "None";
+      Text(dl, Font::kBody, ImVec2(vx1 - U(14.0f) - MeasureText(Font::kBody, none).x, cy - lh * 0.5f),
+           t.text_faint, none);
+      return;
+    }
+    // From the right, so the first (the one a new key replaces) sits nearest the label; caps that
+    // don't fit are left off the end.
+    const float cap_h = KeyCapHeight();
+    std::vector<float> widths;
+    float total = 0.0f;
+    for (const std::string& key : keys) {
+      const float w = CapWidth(key);
+      if (total + w > vx1 - vx0) break;
+      widths.push_back(w);
+      total += w + U(6.0f);
+    }
+    float x = vx1 - U(14.0f) - (total - U(6.0f));
+    for (size_t i = 0; i < widths.size(); ++i) {
+      const float alpha = locked ? 0.5f : (i == 0 && focused ? 1.0f : 0.85f);
+      x += DrawKeyCap(dl, ImVec2(x, cy - cap_h * 0.5f), keys[i], in * alpha) + U(6.0f);
     }
   }
 
@@ -941,6 +1053,17 @@ struct SettingsSheet::State {
       DrawKeepPrompt(dl, min, max, cy, lh, now);
       return;
     }
+    if (Listening()) {  // what ends the wait
+      const float cap_h = FontSize(Font::kCaption) + U(10.0f);
+      float x = min.x + U(kPad);
+      Text(dl, Font::kBody, ImVec2(x, cy - lh * 0.5f), t.text, "Press the key to use");
+      x += MeasureText(Font::kBody, "Press the key to use").x + U(20.0f);
+      for (const char* cap : {"Esc", "pad:B"}) {
+        x += Cap(dl, ImVec2(x, cy - cap_h * 0.5f), cap) + U(4.0f);
+      }
+      Text(dl, Font::kBody, ImVec2(x + U(2.0f), cy - lh * 0.5f), t.text_dim, "Cancel");
+      return;
+    }
     if (Asking()) {
       DrawRestartPrompt(dl, min, max, cy, lh);
       return;
@@ -1007,7 +1130,19 @@ struct SettingsSheet::State {
     // Hints for whatever was used last; the ones that don't fit are left off the end.
     using Hint = std::pair<std::vector<std::string>, std::string>;
     std::vector<Hint> hints;
-    if (pad_hints) {
+    const SettingRow* focused_row = Focused();
+    if (focused_row && IsKeyRow(*focused_row)) {  // a key row is changed by pressing, not left/right
+      if (pad_hints) {
+        hints = {{{kUpDown}, "Choose"}, {{"pad:A"}, "Change key"}};
+        if (HasTabs()) hints.push_back({{"pad:LB", "pad:RB"}, "Section"});
+        hints.push_back({{"pad:B"}, "Close"});
+      } else {
+        hints = {{{kUpDown}, "Choose"}, {{"Enter"}, "Change key"}};
+        if (focused_row->listen.clear) hints.push_back({{"Del"}, "Unbind"});
+        if (HasTabs()) hints.push_back({{"Tab"}, "Section"});
+        hints.push_back({{"Esc"}, "Close"});
+      }
+    } else if (pad_hints) {
       hints = {{{kUpDown}, "Choose"}, {{kLeftRight}, "Change"}};
       if (HasTabs()) hints.push_back({{"pad:LB", "pad:RB"}, "Section"});
       hints.push_back({{"pad:B"}, "Close"});
