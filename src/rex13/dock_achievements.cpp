@@ -87,10 +87,13 @@ std::map<uint32_t, std::unique_ptr<ImTextureData>> g_textures;  // UI thread
 std::string Log() { return g_options.log_name + ": achievements"; }
 
 // UI thread. The icon's texture, made the first time it is asked for.
+// GetTexRef, never ImTextureRef(texture): ImGui 1.92 takes a bare pointer as a legacy backend
+// id, and the SDK's renderer then reads the ImTextureData as one of its own textures (a crash in
+// CreateShaderResourceView on the present thread).
 IconTexture Icon(uint32_t image_id) {
   if (image_id == 0) return IconTexture{};
   if (auto it = g_textures.find(image_id); it != g_textures.end()) {
-    return it->second ? IconTexture(it->second.get()) : IconTexture{};
+    return it->second ? it->second->GetTexRef() : IconTexture{};
   }
   if (!ImGui::GetCurrentContext()) return IconTexture{};  // outside a frame: try again in one
   std::unique_ptr<ImTextureData>& texture = g_textures[image_id];
@@ -113,7 +116,7 @@ IconTexture Icon(uint32_t image_id) {
   }
   if (rgba) stbi_image_free(rgba);
 #endif
-  return texture ? IconTexture(texture.get()) : IconTexture{};
+  return texture ? texture->GetTexRef() : IconTexture{};
 }
 
 void BroadcastSystemUi(bool up) {

@@ -180,6 +180,7 @@ void DrawBadge(ImDrawList* dl, ImVec2 center, float radius, bool done, float alp
 // An icon's texture: with ImGui 1.92's textures, an ImTextureData the host made (SDK 0.13's
 // achievement icons) or a backend's id; before them, the id.
 #ifdef IMGUI_HAS_TEXTURES
+// From an ImTextureData, use its GetTexRef(): ImTextureRef(void*) is the legacy backend id.
 using IconTexture = ImTextureRef;
 inline bool HasTexture(const IconTexture& t) {
   return t._TexData != nullptr || t._TexID != ImTextureID_Invalid;
