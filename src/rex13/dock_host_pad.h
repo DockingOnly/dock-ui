@@ -9,6 +9,7 @@
 #pragma once
 
 #include <cstdint>
+#include <vector>
 
 #include <dock/dock_pad.h>
 #include <dock/dock_settings.h>
@@ -25,6 +26,15 @@ struct Pad {
   bool dualsense = false;
 };
 
+// A connected pad, with an id that stays its own while it stays connected (SDL's gamepad id; the
+// XInput slot, high bit set, when SDL's calls aren't there).
+struct OpenPad {
+  uint32_t id = 0;
+  Pad pad;
+};
+
+// UI thread. Every connected pad.
+std::vector<OpenPad> ReadPads();
 // UI thread. The pad in use: the first one with anything held, else the first one.
 Pad ReadPad();
 // The sheet's view of it.

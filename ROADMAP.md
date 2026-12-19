@@ -67,9 +67,10 @@
 - [x] `dock::rex13::App` (Dec 18 2026): an SDK 0.13 game derives from it, as SDK 0.10 games do
       from `dock::App`: theme and fonts, toasts, the achievements panel, the performance overlay
       when asked for
-- [ ] `dock::rex13::WatchPads` reads pads through `IInputSystem::GetState`, which can deadlock
-      from the UI thread (NHL Legacy found it, LOG 2026-12-14). Read them through SDL as
-      `src/rex13/dock_host_pad.cpp` does, before a game uses it
+- [x] `dock::rex13::WatchPads` off `IInputSystem::GetState`, which can deadlock from the UI thread
+      (NHL Legacy found it, LOG 2026-12-14; Dec 19 2026): it takes the `IUISystem`, and each look
+      runs there and reads every pad through SDL (`host::ReadPads`, `src/rex13/dock_host_pad.cpp`).
+      Windows only, as the host pad reads are
 - [ ] Frame generation in the SDK, so the window's frame gen row has something to report
 - [x] Real backdrop blur in launchers (`wpf/Dock.Wpf/DockGlass.cs`)
 - [x] Real backdrop blur in game, via an SDK render pass (`patches/rexglue/0031`, D3D12;

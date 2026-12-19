@@ -2,35 +2,46 @@
 
 #include <dock/rex13/dock_pads.h>
 
-#include <array>
+#include <algorithm>
+#include <atomic>
 #include <cstdint>
+#include <vector>
 
-#include <rex/hid/input_system.h>
-#include <rex/hid/pad.h>
+#include <rex/ui/ui_system.h>
 
 #include <dock/dock_pad.h>
+
+#include "dock_host_pad.h"
 
 namespace dock::rex13 {
 namespace {
 
-constexpr uint32_t kUsers = 4;
-constexpr int kTrigger = 30;      // XInput's thresholds
+constexpr int kTrigger = 30;  // XInput's thresholds
 constexpr int kThumb = 7849;
 
-rex::hid::IInputSystem* g_input = nullptr;  // PollPads runs one watch at a time
-std::array<uint32_t, kUsers> g_held{};
-std::array<rex::hid::PadInfo, kUsers> g_info{};
-std::array<bool, kUsers> g_has_info{};
-bool g_seen_once = false;
+// Set by WatchPads and UnwatchPads; read by Watch (any thread) and Look (UI thread).
+std::atomic<rex::ui::IUISystem*> g_ui{nullptr};
+// One look waiting at a time: a busy UI thread doesn't collect a queue of them.
+std::atomic<bool> g_posted{false};
 
-uint32_t Pressed(const rex::hid::PadState& g) {
-  uint32_t bits = g.buttons;
+// UI thread only.
+struct Held {
+  uint32_t id = 0;
+  uint32_t bits = 0;
+};
+std::vector<Held> g_held;  // each connected pad, as the last look saw it
+uint32_t g_reported = 0;   // the pad that gave the prompts their kind
+bool g_has_reported = false;
+
+// A pad's pressed bits: the buttons, and each trigger and stick axis past XInput's thresholds.
+uint32_t Pressed(const host::Pad& p) {
+  uint32_t bits = p.buttons;
   int bit = 16;
-  for (const int v : {int(g.left_trigger), int(g.right_trigger)}) {
+  for (const int v : {int(p.lt), int(p.rt)}) {
     if (v > kTrigger) bits |= 1u << bit;
     ++bit;
   }
-  for (const int v : {int(g.thumb_lx), int(g.thumb_ly), int(g.thumb_rx), int(g.thumb_ry)}) {
+  for (const int v : {int(p.lx), int(p.ly), int(p.rx), int(p.ry)}) {
     if (v > kThumb) bits |= 1u << bit;
     if (v < -kThumb) bits |= 1u << (bit + 1);
     bit += 2;
@@ -38,59 +49,54 @@ uint32_t Pressed(const rex::hid::PadState& g) {
   return bits;
 }
 
-bool Same(const rex::hid::PadInfo& a, const rex::hid::PadInfo& b) {
-  return a.type == b.type && a.vendor == b.vendor && a.product == b.product;
-}
-
-void Report(const rex::hid::PadInfo& info) {
-  using T = rex::hid::PadType;
-  switch (info.type) {
-    case T::kPS3:
-    case T::kPS4: ReportPadStyle(PadStyle::kPlayStation, false); return;
-    case T::kPS5: ReportPadStyle(PadStyle::kPlayStation, true); return;
-    case T::kSwitchPro:
-    case T::kSwitchJoyCon: ReportPadStyle(PadStyle::kNintendo); return;
-    case T::kX360:
-    case T::kXOne: ReportPadStyle(PadStyle::kXbox); return;
-    default: ReportPad(info.vendor, info.product); return;  // by its USB ids, Xbox when unknown
+// UI thread.
+void Look() {
+  g_posted = false;
+  if (!g_ui.load()) return;
+  const std::vector<host::OpenPad> pads = host::ReadPads();
+  std::vector<Held> now;
+  now.reserve(pads.size());
+  const host::OpenPad* fresh = nullptr;
+  bool reported_here = false;
+  for (const host::OpenPad& open : pads) {
+    const uint32_t bits = Pressed(open.pad);
+    const auto before = std::find_if(g_held.begin(), g_held.end(),
+                                     [&](const Held& h) { return h.id == open.id; });
+    // A press made since the last look (one held when the pad is first seen doesn't count).
+    if (!fresh && before != g_held.end() && (bits & ~before->bits) != 0) fresh = &open;
+    if (g_has_reported && open.id == g_reported) reported_here = true;
+    now.push_back({open.id, bits});
+  }
+  g_held = std::move(now);
+  if (fresh) {
+    ReportPadStyle(fresh->pad.glyphs, fresh->pad.dualsense);
+    g_reported = fresh->id;
+    g_has_reported = true;
+  } else if (g_has_reported && !reported_here) {
+    // The pad pressed last is gone: back to the connected ones until another is pressed.
+    g_has_reported = false;
+    ReportPadStyle(PadStyle::kAuto);
   }
 }
 
+// PollPads' watcher, on any thread: the reads go to the UI thread, where SDL's are safe.
+// UnwatchPads waits for a running watcher (SetPadWatcher), so `ui` outlives this call.
 void Watch() {
-  if (!g_input) return;
-  int fresh = -1;
-  for (uint32_t user = 0; user < kUsers; ++user) {
-    auto reading = g_input->GetState(user);
-    const uint32_t now = reading ? Pressed(reading->state) : 0;
-    // A press made since the last look (one held when first seen doesn't count).
-    if (g_seen_once && fresh < 0 && (now & ~g_held[user]) != 0) fresh = int(user);
-    g_held[user] = now;
-    // The SDK follows the pad each player used last: a change is a press on the other pad,
-    // seen even while a menu hides the pads from the game.
-    auto info = g_input->GetPadInfo(user);
-    if (info) {
-      if (g_seen_once && fresh < 0 && g_has_info[user] && !Same(*info, g_info[user])) {
-        fresh = int(user);
-      }
-      g_info[user] = *info;
-    }
-    g_has_info[user] = bool(info);
-  }
-  g_seen_once = true;
-  if (fresh >= 0 && g_has_info[fresh]) Report(g_info[fresh]);
+  rex::ui::IUISystem* ui = g_ui.load();
+  if (ui && !g_posted.exchange(true)) ui->PostTask(&Look);
 }
 
 }  // namespace
 
-void WatchPads(rex::hid::IInputSystem& input) {
-  g_input = &input;
-  g_seen_once = false;
+void WatchPads(rex::ui::IUISystem& ui) {
+  g_posted = false;
+  g_ui = &ui;
   SetPadWatcher(&Watch);
 }
 
 void UnwatchPads() {
   SetPadWatcher({});
-  g_input = nullptr;
+  g_ui = nullptr;
 }
 
 }  // namespace dock::rex13

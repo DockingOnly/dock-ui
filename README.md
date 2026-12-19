@@ -102,8 +102,9 @@ By default (`PadStyle::kAuto`) the style follows **the controller pressed last**
 and a PlayStation pad both connected the prompts change with the one in use. `dock::App` watches
 for it by itself (`<dock/dock_input.h>`: it wraps the SDK's device assignment to learn each pad's
 name and USB ids, and looks at each player's state during the game's own controller reads). On
-SDK 0.13, `dock::rex13::WatchPads(GetInput())` and `dock::PollPads()` once a frame do the same
-through the SDK's `GetPadInfo` (`<dock/rex13/dock_pads.h>`).
+SDK 0.13, `dock::rex13::WatchPads(ui)` and `dock::PollPads()` once a frame do the same: each look
+runs on the UI thread and reads the pads through the SDL the SDK loaded, never through the SDK's
+`GetState`, which can deadlock there (`<dock/rex13/dock_pads.h>`; Windows for now).
 
 Before any pad is pressed, or once the one pressed last is unplugged, it goes by the connected
 controllers, checked at most every 2 s: Sony's give PlayStation, Nintendo's give Nintendo,

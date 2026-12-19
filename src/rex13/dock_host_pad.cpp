@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cstdlib>
 #include <utility>
+#include <vector>
 
 #ifdef _WIN32
 #ifndef NOMINMAX
@@ -92,13 +93,12 @@ PadStyle GlyphsFor(int sdl_type) {
   }
 }
 
-Pad ReadSdl() {
+void ReadSdl(std::vector<OpenPad>& out) {
   const SdlPads& sdl = Sdl();
-  Pad best;
-  if (!sdl.Ok()) return best;
+  if (!sdl.Ok()) return;
   int count = 0;
   uint32_t* ids = sdl.get_gamepads(&count);
-  if (!ids) return best;
+  if (!ids) return;
   static constexpr std::pair<int, uint16_t> kButtons[] = {
       {kSdlSouth, XINPUT_GAMEPAD_A},
       {kSdlEast, XINPUT_GAMEPAD_B},
@@ -135,15 +135,14 @@ Pad ReadSdl() {
     const int type = sdl.gamepad_type(gp);
     p.glyphs = GlyphsFor(type);
     p.dualsense = type == kSdlPs5;
-    if (!best.connected || (Active(p) && !Active(best))) best = p;
+    out.push_back({ids[i], p});
   }
   sdl.free(ids);
-  return best;
 }
 
 using XInputGetStateFn = DWORD(WINAPI*)(DWORD, XINPUT_STATE*);
 
-Pad ReadXInput() {
+void ReadXInput(std::vector<OpenPad>& out) {
   static const XInputGetStateFn get = [] {
     for (const wchar_t* dll : {L"xinput1_4.dll", L"xinput9_1_0.dll"}) {
       if (HMODULE m = LoadLibraryW(dll)) {
@@ -152,12 +151,12 @@ Pad ReadXInput() {
     }
     return static_cast<XInputGetStateFn>(nullptr);
   }();
-  Pad p;
-  if (!get) return p;
+  if (!get) return;
   for (DWORD i = 0; i < 4; ++i) {
     XINPUT_STATE state = {};
     if (get(i, &state) == ERROR_SUCCESS) {
       const XINPUT_GAMEPAD& g = state.Gamepad;
+      Pad p;
       p.connected = true;
       p.buttons = g.wButtons;
       p.lx = g.sThumbLX;
@@ -166,22 +165,29 @@ Pad ReadXInput() {
       p.ry = g.sThumbRY;
       p.lt = g.bLeftTrigger;
       p.rt = g.bRightTrigger;
-      break;
+      out.push_back({0x80000000u | uint32_t(i), p});
     }
   }
-  return p;
 }
 #endif
 
 }  // namespace
 
-Pad ReadPad() {
+std::vector<OpenPad> ReadPads() {
+  std::vector<OpenPad> pads;
 #ifdef _WIN32
-  Pad p = ReadSdl();
-  return p.connected ? p : ReadXInput();
-#else
-  return {};
+  ReadSdl(pads);
+  if (pads.empty()) ReadXInput(pads);
 #endif
+  return pads;
+}
+
+Pad ReadPad() {
+  Pad best;
+  for (const OpenPad& open : ReadPads()) {
+    if (!best.connected || (Active(open.pad) && !Active(best))) best = open.pad;
+  }
+  return best;
 }
 
 PadState ToPadState(const Pad& p) {
