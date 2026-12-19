@@ -45,7 +45,10 @@
 #include <rex/ui/ui_system.h>
 
 #include <dock/dock_ui.h>
+#include <dock/rex13/dock_achievements.h>
+#include <dock/rex13/dock_keys.h>
 #include <dock/rex13/dock_performance.h>
+#include <dock/rex13/dock_toasts.h>
 
 namespace dock::rex13 {
 namespace {
@@ -153,6 +156,8 @@ std::filesystem::path ExeFolder() {
   GetModuleFileNameW(nullptr, path, MAX_PATH);
   return std::filesystem::path(path).parent_path();
 }
+
+std::vector<SdkChoice> AudioDeviceChoices();  // after Sdl(), which it calls
 #endif
 
 }  // namespace
@@ -173,14 +178,15 @@ std::vector<SdkSetting> SdkSettings() {
 #ifdef _WIN32
   rows.push_back({s, "Display", "Which display the game opens on.", MonitorChoices(), false, true});
   {
-    // The display's own size first (the SDK's 0 x 0, its default), then the common 16:9 sizes
-    // that fit on the largest display, and the size in the config file if it is none of these,
-    // so the row always shows a real value and a change can always be put back.
+    // The display's own size first (the SDK's 0 x 0, its default), then the common sizes (16:9,
+    // 16:10 and ultrawide) that fit on the largest display, and the size in the config file if it
+    // is none of these, so the row always shows a real value and a change can always be put back.
     const auto [max_w, max_h] = LargestDisplay();
     std::vector<SdkChoice> sizes = {
         {"The display's size", {{"ui.window_width", "0"}, {"ui.window_height", "0"}}}};
-    for (auto [w, h] : {std::pair{1280, 720}, {1600, 900}, {1920, 1080}, {2560, 1440},
-                        {3840, 2160}}) {
+    for (auto [w, h] : {std::pair{1280, 720}, {1600, 900}, {1920, 1080}, {1920, 1200},
+                        {2560, 1080}, {2560, 1440}, {2560, 1600}, {3440, 1440}, {3840, 1600},
+                        {3840, 2160}, {5120, 1440}}) {
       if (w == 1280 || (DWORD(w) <= max_w && DWORD(h) <= max_h)) {
         sizes.push_back({std::format("{} x {}", w, h),
                          {{"ui.window_width", std::to_string(w)},
@@ -215,6 +221,22 @@ std::vector<SdkSetting> SdkSettings() {
                   {{"Off", {{"gpu.xenos.swap_post_effect", "none"}}},
                    {"FXAA", {{"gpu.xenos.swap_post_effect", "fxaa"}}},
                    {"FXAA (strong)", {{"gpu.xenos.swap_post_effect", "fxaa_extreme"}}}}});
+  // gpu.xenos.present_effect and its sharpness settings: NHL Legacy's SDK patch 0025 (left out on
+  // an SDK without them).
+  rows.push_back({s, "Sharpening and upscaling",
+                  "Sharpens the picture on its way to your screen. CAS brings back detail lost "
+                  "to blur, and scales the picture up more sharply than plain filtering. FSR 1 "
+                  "is made for a render resolution below your screen's, such as 1440p on a 4K "
+                  "screen; at your screen's own resolution it works as CAS. Off scales with "
+                  "plain filtering.",
+                  {{"Off", {{"gpu.xenos.present_effect", "bilinear"}}},
+                   {"CAS", {{"gpu.xenos.present_effect", "cas"},
+                            {"gpu.xenos.present_cas_additional_sharpness", "0"}}},
+                   {"CAS (strong)", {{"gpu.xenos.present_effect", "cas"},
+                                     {"gpu.xenos.present_cas_additional_sharpness", "0.5"}}},
+                   {"FSR 1", {{"gpu.xenos.present_effect", "fsr"},
+                              {"gpu.xenos.present_cas_additional_sharpness", "0"},
+                              {"gpu.xenos.present_fsr_sharpness_reduction", "0.2"}}}}});
   rows.push_back({s, "Texture filtering",
                   "Keeps surfaces sharp at an angle. Costs very little.",
                   {{"Game's choice", {{"gpu.anisotropic_override", "-1"}}},
@@ -239,6 +261,12 @@ std::vector<SdkSetting> SdkSettings() {
   s = "Audio";
   rows.push_back({s, "Volume", "The game's overall volume.",
                   Percent("apu.gain", {0, 10, 25, 50, 75, 100, 125, 150, 200}, 0.01)});
+#ifdef _WIN32
+  // apu.device: NHL Legacy's SDK patch 0024 (left out on an SDK without it).
+  rows.push_back({s, "Output device",
+                  "Where the sound plays. System default follows the device Windows picks.",
+                  AudioDeviceChoices()});
+#endif
   rows.push_back({s, "Mute", "Silence the game.", {Off("apu.mute"), On("apu.mute")}});
   rows.push_back({s, "Mute in the background",
                   "Silence the game while another window is in front.",
@@ -257,7 +285,10 @@ std::vector<SdkSetting> SdkSettings() {
                   {Off("hid.sdl.background_events"), On("hid.sdl.background_events")}});
   rows.push_back({s, "Keyboard as a controller",
                   "Play with the keyboard: WASD is the left stick, arrows the right stick, Space "
-                  "is A, Enter is Start. Keys can be changed in the full settings (F4), under hid.",
+                  "is A, Enter is Start. " +
+                      std::string(g_options.key_rows
+                                      ? "Change the keys under " + g_options.key_rows->section + "."
+                                      : "Keys can be changed in the full settings (F4), under hid."),
                   {Off("hid.mnk_mode"), On("hid.mnk_mode")}});
   rows.push_back({s, "Mouse as the right stick", "With Keyboard as a controller on.",
                   {Off("hid.mnk_mouse"), On("hid.mnk_mouse")}});
@@ -277,6 +308,8 @@ std::string Save() {
   if (auto result = rex::GetSettingsRegistry().Save(std::filesystem::path(file)); !result) {
     const std::string problem = "Couldn't save the settings: " + result.error().message;
     REXLOG_WARN("{}: {}", Log(), problem);
+    // The menu's footer says so too, but a save from elsewhere (SaveSettings) has none.
+    ShowNotice({.caption = "Settings not saved", .text = result.error().message});
     return problem;
   }
   return {};
@@ -334,7 +367,30 @@ bool HeldAbove(const std::vector<SdkChoice>& choices) {
 std::vector<SdkSetting> BuildRows() {
   std::vector<SdkSetting> rows;
   if (g_options.sdk_settings) rows = SdkSettings();
-  rows.insert(rows.end(), g_options.settings.begin(), g_options.settings.end());
+  // A game's row with an SDK row's section and label takes its place; the others go at the end
+  // for now, or after the row their `after` names (in their section, game rows included). One
+  // placed after a row that isn't there (a setting this SDK lacks) goes at its section's end.
+  for (const SdkSetting& row : g_options.settings) {
+    const auto same = [&row](const SdkSetting& r) {
+      return r.section == row.section && r.label == row.label;
+    };
+    if (auto it = std::find_if(rows.begin(), rows.end(), same); it != rows.end()) {
+      *it = row;
+      continue;
+    }
+    auto at = rows.end();
+    if (!row.after.empty()) {
+      for (auto it = rows.begin(); it != rows.end(); ++it) {
+        if (it->section == row.section && it->label == row.after) {
+          at = it + 1;
+          // Past the rows placed after the same one already, so they keep the game's order.
+          while (at != rows.end() && at->section == row.section && at->after == row.after) ++at;
+          break;
+        }
+      }
+    }
+    rows.insert(at, row);
+  }
   std::erase_if(rows, [](const SdkSetting& row) {
     if (row.choices.empty()) return true;
     for (const SdkChoice& c : row.choices) {
@@ -410,6 +466,13 @@ std::vector<SettingRow> DiagnosticsRows() {
   return rows;
 }
 
+// The Keys tab's options, saving through the menu unless the game gave its own save.
+KeyRowsOptions KeyOptions() {
+  KeyRowsOptions options = *g_options.key_rows;
+  if (!options.save) options.save = [] { return Save(); };
+  return options;
+}
+
 // The rows as Dock UI's sheet takes them: each reads and writes its SDK settings.
 std::vector<SettingRow> SheetRows() {
   std::vector<SettingRow> out;
@@ -434,18 +497,44 @@ std::vector<SettingRow> SheetRows() {
                            [](const SettingRow& r) { return r.section == "Display"; });
     out.insert(at == out.rend() ? out.end() : at.base(), PerformanceRow());
   }
+  // The Keys tab, after Controls (at the end if there's no Controls tab).
+  if (g_options.key_rows && g_input) {
+    std::vector<SettingRow> keys = KeyRows(*g_input, KeyOptions());
+    auto at = out.end();
+    for (auto it = out.begin(); it != out.end(); ++it) {
+      if (it->section == "Controls") at = it + 1;
+    }
+    out.insert(at, std::make_move_iterator(keys.begin()), std::make_move_iterator(keys.end()));
+  }
   if (g_options.rows) {
     for (auto& row : g_options.rows()) out.push_back(std::move(row));
   }
   if (g_options.sdk_settings) {
     for (auto& row : DiagnosticsRows()) out.push_back(std::move(row));
   }
+  // Each section's rows together, in the order the sections first come, with Diagnostics last:
+  // the game's settings rows there join its buttons, after the game's own tabs from `rows`.
+  std::vector<std::string> order;
+  for (const SettingRow& row : out) {
+    if (row.section != "Diagnostics" &&
+        std::find(order.begin(), order.end(), row.section) == order.end()) {
+      order.push_back(row.section);
+    }
+  }
+  order.push_back("Diagnostics");
+  std::stable_sort(out.begin(), out.end(), [&order](const SettingRow& a, const SettingRow& b) {
+    return std::find(order.begin(), order.end(), a.section) <
+           std::find(order.begin(), order.end(), b.section);
+  });
   return out;
 }
 
 // Every setting the rows touch, back to its default (those the command line holds stay).
 std::string RestoreDefaults() {
   std::set<std::string> names;
+  if (g_options.key_rows) {
+    for (const std::string& name : KeyRowSettings(KeyOptions())) names.insert(name);
+  }
   for (const SdkSetting& row : BuildRows()) {
     for (const SdkChoice& c : row.choices) {
       for (const auto& [name, text] : c.sets) names.insert(name);
@@ -497,6 +586,9 @@ struct SdlApi {
   bool (*gamepad_button)(void*, int) = nullptr;
   int16_t (*gamepad_axis)(void*, int) = nullptr;
   void (*free)(void*) = nullptr;
+  uint32_t* (*audio_devices)(int*) = nullptr;
+  const char* (*audio_device_name)(uint32_t) = nullptr;
+  const char* (*gamepad_name_for_id)(uint32_t) = nullptr;
 
   bool HasCursor() const { return hide_cursor && show_cursor && cursor_visible; }
   bool HasPads() const {
@@ -524,6 +616,9 @@ const SdlApi& Sdl() {
         Load(m, api.gamepad_button, "SDL_GetGamepadButton");
         Load(m, api.gamepad_axis, "SDL_GetGamepadAxis");
         Load(m, api.free, "SDL_free");
+        Load(m, api.audio_devices, "SDL_GetAudioPlaybackDevices");
+        Load(m, api.audio_device_name, "SDL_GetAudioDeviceName");
+        Load(m, api.gamepad_name_for_id, "SDL_GetGamepadNameForID");
         break;
       }
     }
@@ -532,6 +627,34 @@ const SdlApi& Sdl() {
     return api;
   }();
   return sdl;
+}
+
+// apu.device's choices: the system default, then SDL's playback devices by name (the SDK opens
+// the one whose name matches), and the saved name if it isn't connected, so the row shows it.
+std::vector<SdkChoice> AudioDeviceChoices() {
+  std::vector<SdkChoice> out = {{"System default", {{"apu.device", ""}}}};
+  const SdlApi& sdl = Sdl();
+  if (sdl.audio_devices && sdl.audio_device_name && sdl.free) {
+    int count = 0;
+    if (uint32_t* ids = sdl.audio_devices(&count)) {
+      for (int i = 0; i < count; ++i) {
+        const char* name = sdl.audio_device_name(ids[i]);
+        if (!name || !*name) continue;
+        const bool seen = std::any_of(out.begin(), out.end(), [&](const SdkChoice& c) {
+          return c.sets[0].second == name;
+        });
+        if (!seen) out.push_back({name, {{"apu.device", name}}});
+      }
+      sdl.free(ids);
+    }
+  }
+  const std::string saved = Text("apu.device");
+  if (!saved.empty() && std::none_of(out.begin(), out.end(), [&](const SdkChoice& c) {
+        return c.sets[0].second == saved;
+      })) {
+    out.push_back({saved + " (not connected)", {{"apu.device", saved}}});
+  }
+  return out;
 }
 
 // SDL_GamepadType, SDL_GamepadButton and SDL_GamepadAxis values (SDL3's SDL_gamepad.h).
@@ -806,7 +929,7 @@ void HideWindow() {
 // A change that waits for the next start, applied now: the game closes as Exit does and the SDK
 // starts it again with the same command line once it has stopped (rex::app::RequestRestart).
 // Settings are already saved.
-void RestartGame() {
+void RestartNow() {
   REXLOG_INFO("{}: restart to apply changes", Log());
   HideWindow();
   if (g_options.before_leaving) g_options.before_leaving();
@@ -822,17 +945,33 @@ void LeaveGame() {
 
 // --- The overlay -----------------------------------------------------------------------------------
 
+// The menu closed with changes that wait for the next start: a toast, so it isn't forgotten.
+void SayRestartPending() {
+  const size_t n = rex::GetSettingsRegistry().GetRestartPending().size();
+  if (n == 0) return;
+  REXLOG_INFO("{}: closed with {} change(s) waiting for a restart", Log(), n);
+  ShowNotice({.caption = "Restart to apply",
+              .text = std::format("{} change{} wait{} for the next start. {} has Restart now.", n,
+                                  n == 1 ? "" : "s", n == 1 ? "s" : "",
+                                  rex::KeyChordToString(g_options.default_key))});
+}
+
 class SettingsMenu final : public rex::ui::DialogBase {
  public:
   SettingsMenu()
       : sheet_({.title = g_options.title,
                 .restore_defaults = [] { return RestoreDefaults(); },
-                .restart = [] { RestartGame(); },
-                .key_hints = {{"F4", "Every setting"}}}) {}
+                .on_close = [] { SayRestartPending(); },
+                .restart = [] { RestartNow(); },
+                .key_hints = g_options.unbind_sdk_settings
+                                 ? std::vector<std::pair<std::string, std::string>>{}
+                                 : std::vector<std::pair<std::string, std::string>>{
+                                       {"F4", "Every setting"}}}) {}
 
   bool Draw(ImGuiIO& io) override {
     if (!opened_) {
       std::vector<SettingRow> rows = SheetRows();  // rebuilt each time: displays change
+      if (g_options.achievements_row && AchievementsInstalled()) rows.push_back(AchievementsRow());
       if (g_options.exit_row) rows.push_back(ExitRow());
       sheet_.SetRows(std::move(rows));
       sheet_.Open();
@@ -894,6 +1033,21 @@ class SettingsMenu final : public rex::ui::DialogBase {
     return r;
   }
 
+  // Achievements: the panel, from the menu. The menu closes first.
+  SettingRow AchievementsRow() {
+    SettingRow r;
+    r.section = "Achievements";
+    r.label = "Achievements";
+    r.help = "The game's achievements: the ones you have, and what the others ask.";
+    r.button = "Open";
+    r.press = [this] {
+      REXLOG_INFO("{}: achievements", Log());
+      sheet_.Close();
+      ShowAchievements(true, g_pad_last);
+    };
+    return r;
+  }
+
   std::chrono::steady_clock::time_point exit_armed_{};
   SettingsSheet sheet_;
   bool opened_ = false;
@@ -911,6 +1065,47 @@ std::atomic<bool> g_stop{false};
 std::atomic<bool> g_poll_posted{false};
 std::thread g_chord_thread;
 
+// UI thread. A toast when a controller is plugged in or goes, by name (SDL's list; XInput's slots
+// without SDL). The ones there at launch are only logged.
+void WatchPadList() {
+  static bool first = true;
+  static std::vector<std::pair<uint32_t, std::string>> known;
+  std::vector<std::pair<uint32_t, std::string>> now;
+#ifdef _WIN32
+  const SdlApi& sdl = Sdl();
+  if (sdl.HasPads()) {
+    int count = 0;
+    if (uint32_t* ids = sdl.get_gamepads(&count)) {
+      for (int i = 0; i < count; ++i) {
+        const char* name = sdl.gamepad_name_for_id ? sdl.gamepad_name_for_id(ids[i]) : nullptr;
+        now.emplace_back(ids[i], name && *name ? name : "Controller");
+      }
+      sdl.free(ids);
+    }
+  } else if (XInputGetStateFn get = LoadXInput()) {
+    for (DWORD i = 0; i < 4; ++i) {
+      XINPUT_STATE state = {};
+      if (get(i, &state) == ERROR_SUCCESS) now.emplace_back(i, "Xbox controller");
+    }
+  }
+#endif
+  const auto has = [](const auto& list, uint32_t id) {
+    return std::any_of(list.begin(), list.end(), [id](const auto& p) { return p.first == id; });
+  };
+  for (const auto& [id, name] : now) {
+    if (has(known, id)) continue;
+    REXLOG_INFO("{}: controller connected: {}", Log(), name);
+    if (!first) ShowNotice({.caption = "Controller connected", .text = name});
+  }
+  for (const auto& [id, name] : known) {
+    if (has(now, id)) continue;
+    REXLOG_INFO("{}: controller disconnected: {}", Log(), name);
+    ShowNotice({.caption = "Controller disconnected", .text = name});
+  }
+  known = std::move(now);
+  first = false;
+}
+
 // UI thread.
 void PollPads() {
   using clock = std::chrono::steady_clock;
@@ -918,6 +1113,8 @@ void PollPads() {
   static bool fired = false;
   g_poll_posted = false;
   if (!g_ui) return;
+  static int list_ticks = 0;
+  if (g_options.pad_toasts && list_ticks++ % 10 == 0) WatchPadList();  // twice a second
   const Pad pad = ReadAnyPad();
   static int seen = -1;  // the pad kind last logged, or 0 for none
   if (const int now = pad.connected ? 1 + int(pad.glyphs) : 0; now != seen) {
@@ -979,8 +1176,22 @@ void RunScript(std::string script) {
                                                      : PadStyle::kXbox;
       if (g_ui) g_ui->PostTask([glyphs] { NotePad(glyphs); });
       std::this_thread::sleep_for(std::chrono::milliseconds(300));
-    } else if (step == "open" || step == "close") {
-      ShowSettingsMenu(step == "open");
+    } else if (step.rfind("notice ", 0) == 0) {
+      // A toast, to see one in a window shot: 'notice <caption>|<text>'.
+      const std::string text = step.substr(7);
+      const size_t bar = text.find('|');
+      ShowNotice({.caption = text.substr(0, bar),
+                  .text = bar == std::string::npos ? "" : text.substr(bar + 1)});
+    } else if (step == "open") {
+      ShowSettingsMenu(true);
+      std::this_thread::sleep_for(std::chrono::milliseconds(300));
+    } else if (step == "close") {
+      // As the menu's own close (B, Esc, F1): the sheet closes and fades, then the overlay hides.
+      // Hiding the overlay directly left the sheet drawn (NHL Legacy, 2026-12-18).
+      {
+        std::lock_guard lock(g_script_mutex);
+        g_script_keys.push_back(SheetInput::kClose);
+      }
       std::this_thread::sleep_for(std::chrono::milliseconds(300));
     } else {
       using I = SheetInput;
@@ -1021,6 +1232,14 @@ void ExitGame() {
   g_ui->PostTask([] { LeaveGame(); });
 }
 
+void RestartGame() {
+  if (!g_ui) {
+    rex::app::RequestRestart();
+    return;
+  }
+  g_ui->PostTask([] { RestartNow(); });
+}
+
 bool PadInUse() { return g_pad_last.load(); }
 
 PadStyle PadInUseStyle() { return g_pad_glyphs.load(); }
@@ -1030,6 +1249,14 @@ bool InstallSettingsMenu(rex::ui::IUISystem& ui, rex::hid::IInputSystem* input,
   g_options = std::move(options);
   g_name = g_options.overlay_name;
   g_options.overlay_name = g_name;
+  // The SDK's list of every setting (F4) is for developers then: unbound unless the config file
+  // or the command line binds it. Its keyboard rows are in the Keys tab when the game has one.
+  if (g_options.unbind_sdk_settings) {
+    if (rex::SettingBase* f4 = Find("ui.bind.settings");
+        f4 && f4->GetLayer() <= rex::SettingLayer::kTitle) {
+      (void)f4->SetText(rex::SettingLayer::kTitle, "");
+    }
+  }
   const rex::ui::OverlayConfig config[] = {{g_name, g_options.default_key, &CreateMenu}};
   if (auto result = ui.AddOverlays(config); !result) {
     REXLOG_WARN("{}: not added: {}", Log(), result.error().message);

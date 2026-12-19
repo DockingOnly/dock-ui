@@ -275,23 +275,35 @@ same menu on the SDK's settings registry:
 
 dock::rex13::InstallSettingsMenu(ui, &input, {
     .settings = MyGameRows(),                  // dock::SdkSetting, as above
+    .key_rows = dock::rex13::KeyRowsOptions{.overlay_keys = {...}},  // a Keys tab after Controls
+    .unbind_sdk_settings = true,               // F4's list of every setting off for players
+    .rows = [] { return MyButtonRows(); },     // any dock::SettingRow, its own tabs
     .on_pad = [](dock::PadStyle s) { ... },    // default: dock::SetPadStyle
     .before_leaving = [] { RestoreRefreshRate(); },
 });
 // at shutdown, before the UI system goes: dock::rex13::UninstallSettingsMenu();
 ```
 
+A game's row with the section and label of one of the SDK rows replaces it (its own words, or a
+choice with a `then`); its other rows join their section at the end, or right after the row
+their `after` names. Diagnostics is always the last settings tab; Achievements (with
+`dock::rex13::InstallAchievements`) and Exit follow it.
+
 It is NHL Legacy's menu with NHL's own rows left to NHL: the overlay `game_settings` on F1
 (`ui.bind.game_settings`), Back and Start held for a second, the controller read through SDL (or
 XInput) and never through the SDK, the cursor hidden while the controller is in use, changes saved
 to `app.config_file` at once, "Next start" for settings the SDK holds until a restart, Restart now
 through `rex::app::RequestRestart`, and the Exit tab. Its rows are NHL Legacy's SDK rows: Window
-mode, Display (named, the main one first), Window size, Picture shape, Performance overlay (with
-`dock::rex13::InstallPerformanceOverlay`), Render resolution, Anti-aliasing, Texture filtering,
-Graphics readback, Prepare shaders, Volume, Mute, Mute in the background, Vibration, both stick
-dead zones, Controller in the background, Keyboard as a controller, Mouse as the right stick.
-`script` runs NHL's `menu_script` test steps. `dock::rex13::SaveSettings()`, `ExitGame()` and
-`PadInUse()` are there for the game's own rows.
+mode, Display (named, the main one first), Window size (16:9, 16:10 and ultrawide sizes that fit),
+Picture shape, Performance overlay (with `dock::rex13::InstallPerformanceOverlay`), Render
+resolution, Anti-aliasing, Sharpening and upscaling, Texture filtering, Graphics readback, Prepare
+shaders, Volume, Output device, Mute, Mute in the background, Vibration, both stick dead zones,
+Controller in the background, Keyboard as a controller, Mouse as the right stick. Sharpening and
+Output device need NHL Legacy's SDK patches 0025 and 0024; without them the rows are left out.
+A toast says when a controller is plugged in or goes (`pad_toasts`), when the menu closes with
+changes waiting for a restart, and when a save fails. `script` runs NHL's `menu_script` test steps.
+`dock::rex13::SaveSettings()`, `ExitGame()`, `RestartGame()` and `PadInUse()` are there for the
+game's own rows.
 
 ### Toasts on SDK 0.13
 

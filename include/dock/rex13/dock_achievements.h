@@ -78,5 +78,7 @@ void ToggleAchievements();
 // True from the moment the panel opens until it is closed (its fade still running is closed).
 // Any thread.
 bool AchievementsPanelOpen();
+// The panel is installed (InstallAchievements took the overlay). UI thread.
+bool AchievementsInstalled();
 
 }  // namespace dock::rex13

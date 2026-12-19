@@ -29,6 +29,7 @@
 #pragma once
 
 #include <functional>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -37,6 +38,7 @@
 
 #include <dock/dock_pad.h>
 #include <dock/dock_settings.h>
+#include <dock/rex13/dock_keys.h>
 
 namespace rex::hid {
 class IInputSystem;
@@ -60,8 +62,21 @@ struct SettingsMenuOptions {
   // SdkSettings() first, then `settings`, then the Diagnostics and Exit tabs.
   bool sdk_settings = true;
   // The game's own rows. A section named like one of the SDK's joins its tab; rows come in this
-  // order within it.
+  // order within it, or after the row their `after` names. A row with the section and label of
+  // one of the SDK's replaces it (the game's own words, or a choice with a `then`).
   std::vector<SdkSetting> settings;
+  // A Keys tab after Controls (dock::rex13::KeyRows: the overlays' keys, the keyboard as a
+  // controller). Its `save` may be left empty: the menu saves. Restore defaults covers its keys.
+  std::optional<KeyRowsOptions> key_rows;
+  // An Achievements row, before Exit, when dock::rex13::InstallAchievements ran: it opens the
+  // panel (the menu closes first).
+  bool achievements_row = true;
+  // A toast when a controller is plugged in or goes, by name (those there at start are only
+  // logged).
+  bool pad_toasts = true;
+  // Unbind the SDK's list of every setting (F4, ui.bind.settings) unless the config file or the
+  // command line binds it, and drop its hint from the sheet: the menu is the player's settings.
+  bool unbind_sdk_settings = false;
   // Rows of any kind, after the settings rows, built each time the menu opens.
   std::function<std::vector<SettingRow>()> rows;
   // A Performance overlay row in Display, when dock::rex13::InstallPerformanceOverlay ran.
@@ -79,8 +94,9 @@ struct SettingsMenuOptions {
   // Before the game restarts or exits from the menu (a display's refresh rate to put back).
   std::function<void()> before_leaving;
   // Test steps, run without a person, separated by ';': 'wait <s>', 'open', 'close', 'pad' /
-  // 'pad ps' / 'pad switch' (as if that controller was used), or a pad key ('up', 'down',
-  // 'left', 'right', 'a', 'b', 'x', 'y', 'lb', 'rb'). As NHL Legacy's menu_script.
+  // 'pad ps' / 'pad switch' (as if that controller was used), 'notice <caption>|<text>' (a
+  // toast), or a pad key ('up', 'down', 'left', 'right', 'a', 'b', 'x', 'y', 'lb', 'rb'). As
+  // NHL Legacy's menu_script.
   std::string script;
   std::string title = "Settings";
   // Logged as "<log_name>: settings menu: ...".
@@ -101,6 +117,9 @@ void ShowSettingsMenu(bool show);
 std::string SaveSettings();
 // Ends the game as the Exit tab does (before_leaving, then the SDK's shutdown). Any thread.
 void ExitGame();
+// Restarts the game as the sheet's Restart now does (before_leaving, then the SDK starts it again
+// with the same command line once it has stopped). Any thread.
+void RestartGame();
 // Whether the controller was used last (not the keyboard or mouse), and its kind of buttons.
 bool PadInUse();
 PadStyle PadInUseStyle();

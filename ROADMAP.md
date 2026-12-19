@@ -52,9 +52,12 @@
       2026): NHL Legacy's menu with its SDK rows, F1 / Back + Start, saving, restart and exit
 - [x] Toasts on SDK 0.13 (`dock::rex13::ShowNotice`; Dec 18 2026): notices, drawn by the same
       `dock::ToastStack` as on SDK 0.10
-- [ ] NHL Legacy on `dock::rex13::InstallSettingsMenu`: `nhllegacy_menu.cpp` keeps only its own
-      rows (frame rate, refresh rate, button prompts, check volume) and drops its copy of the menu.
-      Not done from Dock UI: it is NHL Legacy's change to make and test in the game
+- [x] NHL Legacy on `dock::rex13::InstallSettingsMenu` (Dec 19 2026): `nhllegacy_menu.cpp` keeps
+      only its own rows and words, and dropped its copy of the menu. The menu gained what NHL's
+      copy had grown since: game rows that replace an SDK row or go `after` one, the Keys tab
+      (`key_rows`), the Achievements row, controller connect toasts, restart-pending and
+      save-failed toasts, Sharpening and Output device rows, ultrawide window sizes, F4 unbinding,
+      the `notice` script step, `RestartGame()`
 - [x] Achievement unlock toasts and the achievements panel on SDK 0.13 (Dec 18 2026,
       `dock_ui_rex13`, `dock::rex13::InstallAchievements`): the list and unlocks from the title's
       achievement manager, icons from its XDBF (`GetTitleXDBF`), XN_SYS_UI while open, the list

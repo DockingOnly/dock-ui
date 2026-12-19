@@ -127,6 +127,10 @@ struct SdkSetting {
   // With next start: which changes (launch value -> now, as choice indexes) wait for the next
   // start; null: all of them (SettingRow::restart_if).
   std::function<bool(int launch, int now)> restart_if = nullptr;
+  // A game's row: placed right after the row with this label in its section (the last row of a
+  // run placed after the same label comes last). Empty: at the end of its section. A game's row
+  // with the same section and label as one of the SDK's takes that row's place instead.
+  std::string after;
 };
 
 // A controller as the host reads it, for hosts that don't give ImGui the pads (ReXGlue SDK

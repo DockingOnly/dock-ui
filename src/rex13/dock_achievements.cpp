@@ -466,4 +466,6 @@ void ToggleAchievements() {
 
 bool AchievementsPanelOpen() { return g_open.load(); }
 
+bool AchievementsInstalled() { return g_ui != nullptr; }
+
 }  // namespace dock::rex13
