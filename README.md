@@ -570,4 +570,4 @@ noncommercial purposes, but not change it, build on it or redistribute it.
 Using it in your own game or launcher needs permission first. Third-party material keeps its own
 license.
 
-Versions up to commit `dc5f7e7` were released under the MIT License and stay available under it.
+Versions up to commit `8592f66` were released under the MIT License and stay available under it.
