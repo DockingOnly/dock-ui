@@ -78,6 +78,8 @@ rex::ScopeGuard g_shown;                // the drawing dialog, while it is added
 bool g_added = false;
 rex::ScopeGuard g_unlocks;              // the manager's callback
 std::jthread g_script;
+std::jthread g_chord;                   // posts ChordTick to the UI thread 20 times a second
+std::atomic<bool> g_chord_posted{false};
 
 // The icons' PNG bytes by image id, read at attach; the textures made from them on the UI thread.
 std::mutex g_icon_mutex;
@@ -188,6 +190,45 @@ class PanelKey final : public rex::ui::DialogBase {
 
 std::unique_ptr<rex::ui::IDialog> CreateKey(rex::ui::IUISystem&) {
   return std::make_unique<PanelKey>();
+}
+
+// The pad's sticks pressed in, as XInput names them.
+constexpr uint16_t kStickClicks = 0x0040 | 0x0080;  // XINPUT_GAMEPAD_LEFT_THUMB, RIGHT_THUMB
+
+void Show(bool pad_hints);
+
+// UI thread (SDL's calls belong there). L3 and R3 held together for a second open or close the
+// panel, once per hold.
+void ChordTick() {
+  using clock = std::chrono::steady_clock;
+  static clock::time_point held_since{};
+  static bool fired = false;
+  g_chord_posted = false;
+  if (!g_ui) return;
+  const host::Pad pad = host::ReadPad();
+  if (!pad.connected || (pad.buttons & kStickClicks) != kStickClicks) {
+    held_since = {};
+    fired = false;
+    return;
+  }
+  if (held_since == clock::time_point{}) held_since = clock::now();
+  if (!fired && clock::now() - held_since > std::chrono::seconds(1)) {
+    fired = true;
+    REXLOG_INFO("{}: L3 and R3 held", Log());
+    if (g_open) {
+      Hide();
+    } else {
+      Show(true);
+    }
+  }
+}
+
+void WatchChord(std::stop_token stop) {
+  while (!stop.stop_requested()) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    // One tick waiting at a time: a busy UI thread doesn't collect a queue of them.
+    if (rex::ui::IUISystem* ui = g_ui; ui && !g_chord_posted.exchange(true)) ui->PostTask(ChordTick);
+  }
 }
 
 std::string KeyLabel() {
@@ -362,7 +403,9 @@ bool InstallAchievements(rex::ui::IUISystem& ui, AchievementsOptions options) {
   }
   g_ui = &ui;
   if (!g_options.script.empty()) g_script = std::jthread(RunScript, g_options.script);
-  REXLOG_INFO("{}: panel on {}", Log(), KeyLabel());
+  if (g_options.pad_chord) g_chord = std::jthread(WatchChord);
+  REXLOG_INFO("{}: panel on {}{}", Log(), KeyLabel(),
+              g_options.pad_chord ? ", or hold L3 and R3 on a controller for 1 s" : "");
   return true;
 }
 
@@ -427,6 +470,8 @@ void DetachAchievements() {
 void UninstallAchievements() {
   g_script.request_stop();
   if (g_script.joinable()) g_script.join();
+  g_chord.request_stop();
+  if (g_chord.joinable()) g_chord.join();
   g_unlocks.Reset();
   g_added = false;
   g_shown.Reset();
