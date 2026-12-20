@@ -20,7 +20,12 @@ change the JSON to match and republish both files.
 - [ ] Try 3on3NHL's launcher on `Dock.Wpf` on Windows, then merge it (branch
       `claude/dock-wpf-launcher`, Dec 20 2026: Dock's glass, achievements page and toasts, as
       nbajam's has. It builds and publishes; nobody has run it yet)
-- [ ] A shared launcher core: build pipeline, toolchain, STFS, updater are ~90% the same in both
+- [ ] Move the 3on3NHL and nbajam launchers onto `Dock.Launcher`: each keeps its window, its own
+      paths and a profile (nbajam about 2,350 lines fewer, 3on3NHL about 2,050). Both were built
+      and their `--prepare` checked on the core outside the games; not done from Dock UI, since
+      both games have work in progress in their trees. 3on3NHL picks up nbajam's newer toolchain
+      checks, the build tree under RecompLauncher's data folder and `--play` closing with the
+      launcher. NHL Legacy's launcher (its M6) is the first written on the core
 - [ ] nbajam's video.pending onto Dock UI's safe start (`dock::App`, SDK 0.10)
 - [ ] Build and try 3on3NHL's performance overlay (branch `claude/dock-performance-overlay`,
       written Dec 20 2026 but not built: that needs the game's SDK and files), then merge it
@@ -58,6 +63,14 @@ change the JSON to match and republish both files.
 - [x] Shared launcher library `wpf/Dock.Wpf`: theme, buttons, progress bar, scroll bars,
       achievements page (`AchievementsView`, `AchievementStore`) and toasts
 - [x] nbajam's launcher on `Dock.Wpf` (Dec 10 2026)
+- [x] A shared launcher core (`wpf/Dock.Launcher`, `GameProfile`; Dec 20 2026): STFS, the
+      player's copy, Build Tools, build pipeline, updates, problem reports and RecompLauncher's
+      `--prepare` / `--play`, with tests (`wpf/Dock.Launcher.Tests`). Taken from nbajam's copies
+      (the newer toolchain checks) and NHL's updater (an undo that stops halfway keeps everything)
+- [x] Xbox 360 disc images in the launcher core (`XdvdfsImage`; Dec 20 2026): a full dump (XGD1,
+      XGD2, XGD3) or a trimmed `.iso`, read and unpacked without extract-xiso, `$SystemUpdate`
+      left out. `GameProfile.OnDisc` for games that came on a disc (NHL Legacy). Checked on NHL
+      Legacy's disc: the same files as extract-xiso
 - [x] A shared settings sheet (`dock::SettingsSheet`, core layer, any SDK), lifted from NHL
       Legacy's F1 menu (Dec 12 2026). Games describe rows; the sheet draws and drives them
 - [x] Move NHL Legacy's F1 menu onto `dock::SettingsSheet` (its rows stay in the game; Dec 12 2026)

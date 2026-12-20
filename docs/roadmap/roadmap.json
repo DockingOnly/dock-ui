@@ -15,7 +15,7 @@
     {"id": "core", "name": "Core", "target": "dock_ui", "holds": "Glass, toasts, the achievements and settings sheets, the performance window. Anything that runs ImGui"},
     {"id": "rex", "name": "SDK 0.10", "target": "dock_ui_rex", "holds": "dock::App and the settings menu for games on ReXGlue SDK 0.10"},
     {"id": "rex13", "name": "SDK 0.13", "target": "dock_ui_rex13", "holds": "dock::rex13::App, its menu, toasts, achievements and pad watcher for SDK 0.13"},
-    {"id": "wpf", "name": "Launcher", "target": "Dock.Wpf", "holds": "The WPF launcher library: theme, controls, achievements page, toasts, backdrop blur"},
+    {"id": "wpf", "name": "Launcher", "target": "Dock.Wpf, Dock.Launcher", "holds": "The WPF launcher library (theme, controls, achievements page, toasts, backdrop blur) and the launcher core under it (the player's copy, Build Tools, build, updates, problem reports)"},
     {"id": "tools", "name": "Tools", "target": "tools/, CI", "holds": "Keeping the games on current main, and the build check on GitHub"}
   ],
   "games": [
@@ -103,8 +103,8 @@
     },
     {
       "lane": "games",
-      "text": "A shared launcher core",
-      "detail": "The build pipeline, toolchain, STFS and updater are about 90% the same in both launchers. Easier once 3on3NHL's launcher is on Dock.Wpf too.",
+      "text": "Move the 3on3NHL and nbajam launchers onto Dock.Launcher",
+      "detail": "Each keeps its window, its own paths and a profile (nbajam about 2,350 lines fewer, 3on3NHL about 2,050). Both were built and their `--prepare` checked on the core outside the games; not done from Dock UI, since both games have work in progress in their trees. NHL Legacy's launcher (its M6) is the first written on the core.",
       "status": "open"
     },
     {
@@ -173,6 +173,8 @@
     {"date": "2026-12-19", "libs": ["rex13"], "text": "The SDK 0.13 menu catches up with NHL Legacy's copy", "detail": "Game rows that replace or follow an SDK row, the Keys tab, the Achievements row, connect, restart-pending and save-failed toasts, Sharpening and Output device rows, ultrawide window sizes, F4 unbinding, `RestartGame()`.", "ref": "0d4a4b1"},
     {"date": "2026-12-19", "libs": ["rex13"], "text": "The pad watcher no longer risks a deadlock", "detail": "`WatchPads` read pads through `IInputSystem::GetState`, which can deadlock from the UI thread. It now takes the `IUISystem` and reads every pad through SDL there. Windows only for now.", "ref": "5ab2de9"},
     {"date": "2026-12-19", "libs": ["core", "rex"], "text": "Safe start for \"Next start\" settings (SDK 0.10)", "detail": "A launch that tries them and never reaches its first frame hands the next launch the lines that last worked (`<game>.toml.safe-start`).", "ref": "8592f66"},
-    {"date": "2026-12-19", "libs": ["rex13"], "text": "L3 + R3 opens the achievements panel (SDK 0.13)", "detail": "Held for a second, they open and close it.", "ref": "577d180"}
+    {"date": "2026-12-19", "libs": ["rex13"], "text": "L3 + R3 opens the achievements panel (SDK 0.13)", "detail": "Held for a second, they open and close it.", "ref": "577d180"},
+    {"date": "2026-12-20", "libs": ["wpf"], "text": "A shared launcher core (Dock.Launcher)", "detail": "Everything a launcher does besides its window: the player's copy (STFS packages, unpacked folders), finding and installing the Build Tools, the build pipeline, updates from GitHub, problem reports, RecompLauncher's `--prepare` and `--play`. A game describes itself once with `GameProfile`. Taken from nbajam's and NHL's two copies, with tests.", "ref": "d5e3b24"},
+    {"date": "2026-12-20", "libs": ["wpf"], "text": "Xbox 360 disc images in the launcher core", "detail": "`XdvdfsImage` reads a full dump (XGD1, XGD2, XGD3) or a trimmed `.iso` and unpacks it without extract-xiso, leaving out `$SystemUpdate`. `GameProfile.OnDisc` for games that came on a disc. Checked on NHL Legacy's disc: the same files as extract-xiso.", "ref": "0d0e073"}
   ]
 }
