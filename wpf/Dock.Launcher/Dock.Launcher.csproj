@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Dock UI's launcher core: everything a recomp's launcher does besides its window. Finds or
+       unpacks the player's copy (STFS), installs the Build Tools, builds the game with the
+       buildkit, checks for and installs updates, writes problem reports, and answers
+       RecompLauncher (prepare and play). A game describes itself once (GameProfile.Use).
+       Launchers reference this project next to Dock.Wpf:
+         <ProjectReference Include="..\thirdparty\dock-ui\wpf\Dock.Launcher\Dock.Launcher.csproj" /> -->
+  <PropertyGroup>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>DockUi.Launcher</RootNamespace>
+    <AssemblyName>Dock.Launcher</AssemblyName>
+    <LangVersion>latest</LangVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Dock.Launcher.Tests" />
+  </ItemGroup>
+</Project>

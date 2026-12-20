@@ -1,7 +1,7 @@
 # Dock UI's build check, on every push and pull request:
 # - the core and its tests (tests/dock_tests.cpp) on Linux (GCC, clang) and Windows (MSVC), with
 #   Dock UI's own files built warnings-as-errors;
-# - the launcher library (wpf/Dock.Wpf).
+# - the launcher libraries (wpf/Dock.Wpf, wpf/Dock.Launcher) and the launcher core's tests.
 # The ReX layers need a built ReXGlue SDK with the games' patches, which only the game machines
 # have: they are checked by building a game (README: Keeping every game current).
 name: Build
@@ -55,7 +55,7 @@ jobs:
         run: ctest --test-dir out/tests -C Debug --output-on-failure
 
   launcher:
-    name: Launcher library (WPF)
+    name: Launcher libraries and tests
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7
@@ -63,4 +63,8 @@ jobs:
         with:
           dotnet-version: 8.0.x
       - name: Build
-        run: dotnet build wpf/Dock.Wpf/Dock.Wpf.csproj -c Release -warnaserror
+        run: |
+          dotnet build wpf/Dock.Wpf/Dock.Wpf.csproj -c Release -warnaserror
+          dotnet build wpf/Dock.Launcher/Dock.Launcher.csproj -c Release -warnaserror
+      - name: Test
+        run: dotnet test wpf/Dock.Launcher.Tests/Dock.Launcher.Tests.csproj -c Release -warnaserror

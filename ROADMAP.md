@@ -20,7 +20,15 @@
 - [x] Shared launcher library `wpf/Dock.Wpf`: theme, buttons, progress bar, scroll bars,
       achievements page (`AchievementsView`, `AchievementStore`) and toasts
 - [ ] Move the 3on3NHL and nbajam launchers onto `Dock.Wpf` (nbajam done Dec 10 2026; 3on3NHL left)
-- [ ] A shared launcher core: build pipeline, toolchain, STFS, updater are ~90% the same in both
+- [x] A shared launcher core (`wpf/Dock.Launcher`, `GameProfile`; Dec 20 2026): STFS, the
+      player's copy, Build Tools, build pipeline, updates, problem reports and RecompLauncher's
+      `--prepare` / `--play`, with tests (`wpf/Dock.Launcher.Tests`). Taken from nbajam's copies
+      (the newer toolchain checks) and NHL's updater (an undo that stops halfway keeps everything)
+- [ ] Move the 3on3NHL and nbajam launchers onto `Dock.Launcher`: each keeps its window, its own
+      paths and a profile (nbajam about 2,350 lines fewer, NHL about 2,050). Both were built and
+      their `--prepare` checked on the core outside the games; not done from Dock UI, since both
+      games have work in progress in their trees. NHL picks up nbajam's newer toolchain checks,
+      the build tree under RecompLauncher's data folder and `--play` closing with the launcher
 - [x] A shared settings sheet (`dock::SettingsSheet`, core layer, any SDK), lifted from NHL
       Legacy's F1 menu (Dec 12 2026). Games describe rows; the sheet draws and drives them
 - [x] Move NHL Legacy's F1 menu onto `dock::SettingsSheet` (its rows stay in the game; Dec 12 2026)
