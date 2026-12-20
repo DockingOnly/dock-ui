@@ -1,0 +1,178 @@
+{
+  "format": "dock-ui-roadmap/1",
+  "project": {
+    "name": "Dock UI",
+    "aim": "One look for the recomp games and their launchers: glass toasts, the achievements panel, the settings menu and the performance overlay, shared by every game instead of copied into each.",
+    "repo": "DockingOnly/dock-ui",
+    "plan": "ROADMAP.md",
+    "style": "docs/STYLE.md",
+    "intake": "A git submodule at `thirdparty/dock-ui`; a game links `dock_ui_rex` or `dock_ui_rex13`, a launcher references `Dock.Wpf`.",
+    "started": "2026-12-10",
+    "license": "PolyForm Strict 1.0.0 from 4b40c8c (Dec 19 2026); versions up to 8592f66 stay under MIT"
+  },
+  "updated": "2026-12-20",
+  "commit": "c661d21",
+  "libraries": [
+    {"id": "core", "name": "Core", "target": "dock_ui", "holds": "Glass, toasts, the achievements and settings sheets, the performance window. Anything that runs ImGui"},
+    {"id": "rex", "name": "SDK 0.10", "target": "dock_ui_rex", "holds": "dock::App and the settings menu for games on ReXGlue SDK 0.10"},
+    {"id": "rex13", "name": "SDK 0.13", "target": "dock_ui_rex13", "holds": "dock::rex13::App, its menu, toasts, achievements and pad watcher for SDK 0.13"},
+    {"id": "wpf", "name": "Launcher", "target": "Dock.Wpf", "holds": "The WPF launcher library: theme, controls, achievements page, toasts, backdrop blur"},
+    {"id": "tools", "name": "Tools", "target": "tools/, CI", "holds": "Keeping the games on current main, and the build check on GitHub"}
+  ],
+  "games": [
+    {
+      "name": "3on3NHL-recomp",
+      "engine": "ReX, SDK 0.10",
+      "game": {"state": "done", "note": "On a feature branch"},
+      "launcher": {"state": "todo"},
+      "perf": {"state": "branch", "date": "2026-12-20", "note": "Not built yet"},
+      "note": "Where Dock UI started: its `src/dock` became this repo. It takes Dock UI as a submodule on its `feature/secret-characters` branch, which reaches main later. The overlay branch, `claude/dock-performance-overlay`, puts F9 on Dock UI's overlay in place of the game's own counter, times frames at the swap `sub_822D4C00`, measures input latency, and moves `show_fps` to `performance_overlay`."
+    },
+    {
+      "name": "nbajam-recomp (OFE Plus)",
+      "engine": "ReX, SDK 0.10",
+      "game": {"state": "done", "date": "2026-12-10"},
+      "launcher": {"state": "done", "date": "2026-12-10"},
+      "perf": {"state": "branch", "date": "2026-12-13", "note": "With its settings menu"},
+      "note": "The first game on `dock::App`. Its overlay waits on branch `claude/youthful-curie-36utn6`, on top of its settings menu branch. Unlock toasts stay out while RecompLauncher shows its popup; the game writes `584111EC.list.json` and icons for the launcher's achievements page."
+    },
+    {
+      "name": "NHL Legacy recomp",
+      "engine": "ReX, SDK 0.13",
+      "game": {"state": "done", "date": "2026-12-18"},
+      "launcher": {"state": "todo", "note": "Its milestone M6"},
+      "perf": {"state": "done", "note": "F9 and a menu row; no latency row, as SDK 0.13 has no pad-read call"},
+      "note": "On `dock::rex13::App`: toasts and the achievements panel (F7, its SDK patch 0027). Its F1 menu moved onto `dock::SettingsSheet` on Dec 12, then onto the shared `dock::rex13::InstallSettingsMenu` on Dec 19, keeping only its own rows and words."
+    },
+    {
+      "name": "blur-recomp",
+      "engine": "ReX",
+      "game": {"state": "todo"},
+      "launcher": {"state": "none", "label": "No launcher"},
+      "perf": {"state": "none", "label": "After in game"}
+    },
+    {
+      "name": "nflblitz-recomp",
+      "engine": "ReX",
+      "game": {"state": "todo"},
+      "launcher": {"state": "none", "label": "No launcher"},
+      "perf": {"state": "none", "label": "After in game"}
+    },
+    {
+      "name": "mgtt, switch, lbp, automodellista",
+      "engine": "Not ReX",
+      "game": {"state": "core", "note": "Each needs its own toast host"},
+      "launcher": {"state": "none", "label": "No launcher"},
+      "perf": {"state": "none", "label": "—"},
+      "note": "The core layer works anywhere ImGui does; the ReX layers don't apply."
+    }
+  ],
+  "lanes": [
+    {"id": "dock", "name": "In Dock UI", "about": "Work in this repo."},
+    {"id": "games", "name": "In the games and launchers", "about": "Work in each game's own repo, built and tried on a PC with the game."},
+    {"id": "sdk", "name": "In the ReXGlue SDK", "about": "Dock UI can't do these until the SDK offers a way. Checked against SDK 0.15.0 on Dec 20 2026: none yet."}
+  ],
+  "open": [
+    {
+      "lane": "dock",
+      "text": "Check in a game what was only compile-checked here",
+      "detail": "`dock::rex13::WatchPads`: no game calls it yet, and its Windows SDL path was built against stand-in headers. Safe start in `dock::App` (SDK 0.10): the core's part has tests, the `dock::App` part none. The first game to use each checks it.",
+      "status": "needs-game",
+      "since": "2026-12-19",
+      "ref": "5ab2de9"
+    },
+    {
+      "lane": "dock",
+      "text": "Pad reads off Windows on SDK 0.13",
+      "detail": "The menu's Back + Start, the achievements panel and `WatchPads` find SDL by its DLL, so Linux builds read no pad there.",
+      "status": "open",
+      "since": "2026-12-20"
+    },
+    {
+      "lane": "games",
+      "text": "Build and try 3on3NHL's performance overlay, then merge it",
+      "detail": "Branch `claude/dock-performance-overlay`, on `feature/secret-characters` and Dock UI `3656da0`. Building needs the game's SDK and files.",
+      "status": "branch",
+      "since": "2026-12-20"
+    },
+    {
+      "lane": "games",
+      "text": "Move the 3on3NHL launcher onto Dock.Wpf",
+      "detail": "nbajam's launcher moved on Dec 10.",
+      "status": "open"
+    },
+    {
+      "lane": "games",
+      "text": "A shared launcher core",
+      "detail": "The build pipeline, toolchain, STFS and updater are about 90% the same in both launchers.",
+      "status": "open"
+    },
+    {
+      "lane": "games",
+      "text": "nbajam's video fallback onto Dock UI's safe start",
+      "detail": "Replace its own `video.pending` with the safe start in `dock::App` (SDK 0.10). That would also be safe start's first run in a real game.",
+      "status": "open"
+    },
+    {
+      "lane": "games",
+      "text": "The other back-ports",
+      "detail": "blur-recomp and nflblitz-recomp in game, the 3on3NHL and NHL Legacy launchers, and a toast host for each game not on ReX.",
+      "status": "open"
+    },
+    {
+      "lane": "sdk",
+      "text": "Frame generation",
+      "detail": "So the performance window's frame gen row has something to report.",
+      "status": "waiting"
+    },
+    {
+      "lane": "sdk",
+      "text": "The in-game blur on Vulkan (Linux builds)",
+      "detail": "`patches/rexglue/0031` is D3D12 only.",
+      "status": "waiting"
+    },
+    {
+      "lane": "sdk",
+      "text": "A hook before SDK 0.13 reads its config file",
+      "detail": "So safe start covers `dock::rex13::InstallSettingsMenu` too: on SDK 0.13 the SDK holds \"Next start\" values itself.",
+      "status": "waiting"
+    },
+    {
+      "lane": "sdk",
+      "text": "A pad-read call on SDK 0.13",
+      "detail": "For the performance window's input latency row. NHL Legacy shows none.",
+      "status": "waiting"
+    }
+  ],
+  "shipped": [
+    {"date": "2026-12-10", "libs": ["core", "rex"], "text": "Toasts: notices, rewards and achievement unlocks", "ref": "b4f8a02"},
+    {"date": "2026-12-10", "libs": ["core", "rex"], "text": "The achievements panel (F7)", "ref": "b4f8a02"},
+    {"date": "2026-12-10", "libs": ["core"], "text": "Status and paused cards", "detail": "Drawn by the game with core helpers.", "ref": "b4f8a02"},
+    {"date": "2026-12-10", "libs": ["rex"], "text": "One-step setup for ReX games (dock::App)", "detail": "A game derives from it in place of rex::ReXApp; it wires fonts, toasts, unlock toasts, the achievements panel and shutdown.", "ref": "9f5b5e2"},
+    {"date": "2026-12-10", "libs": ["core"], "text": "Controllers in the achievements panel", "detail": "Any connected pad drives it: bumpers or D-pad switch tabs, sticks scroll, B or Back closes.", "ref": "9f5b5e2"},
+    {"date": "2026-12-10", "libs": ["core"], "text": "Fonts beyond Windows, with Inter bundled", "detail": "Segoe UI on Windows, Inter 4.1 (OFL) elsewhere, so Linux builds look the same. A game's own fonts folder wins over both.", "ref": "9f5b5e2"},
+    {"date": "2026-12-10", "libs": ["wpf"], "text": "The shared launcher library", "detail": "Theme, buttons, progress bar, scroll bars, the achievements page (AchievementsView, AchievementStore) and toasts.", "ref": "0213345"},
+    {"date": "2026-12-10", "libs": ["wpf"], "text": "Real backdrop blur in launchers", "detail": "DockGlass.cs: cards blur the art behind them.", "ref": "0213345"},
+    {"date": "2026-12-11", "libs": ["rex"], "text": "Real backdrop blur in game", "detail": "An SDK render pass, `patches/rexglue/0031` (D3D12). Checked in nbajam.", "ref": "ad8d48f"},
+    {"date": "2026-12-12", "libs": ["core"], "text": "A shared settings sheet (dock::SettingsSheet)", "detail": "Lifted from NHL Legacy's F1 menu, for any SDK. Games describe rows; the sheet draws and drives them.", "ref": "a19fed0"},
+    {"date": "2026-12-12", "libs": ["core", "wpf"], "text": "No banding", "detail": "Every soft gradient blends per vertex instead of stacking flat layers.", "ref": "3af388f"},
+    {"date": "2026-12-12", "libs": ["core", "wpf"], "text": "In-game panels take the launcher's accent", "detail": "The launcher leaves it in `dock-theme.ini`; `dock::LauncherAccent` reads it.", "ref": "3af388f"},
+    {"date": "2026-12-12", "libs": ["tools"], "text": "Every game on Dock UI's current main", "detail": "`tools/sync-games.ps1` and a post-commit hook.", "ref": "3af388f"},
+    {"date": "2026-12-13", "libs": ["core", "rex"], "text": "The performance overlay", "detail": "Frame rate, frame time graph, lows, jitter, pacing, measured input latency and frame generation rate. Each game adds `dock::perf::FrameSwapped()` to its swap hook.", "ref": "4463d36"},
+    {"date": "2026-12-13", "libs": ["rex13"], "text": "The performance overlay on SDK 0.13", "detail": "`dock::rex13::InstallPerformanceOverlay`.", "ref": "f451ac6"},
+    {"date": "2026-12-13", "libs": ["core"], "text": "Controller prompts that match the pad", "detail": "`{pad:A}` draws Xbox, PlayStation or Nintendo glyphs in the sheet, the achievements panel and toasts.", "ref": "93144aa"},
+    {"date": "2026-12-13", "libs": ["rex", "rex13"], "text": "Prompts follow the controller pressed last", "detail": "For when two kinds are connected.", "ref": "ce82d5e"},
+    {"date": "2026-12-14", "libs": ["core"], "text": "Glass shadows drawn only outside the glass, and scaled", "detail": "One look for tabs, key caps and sheets.", "ref": "3656da0"},
+    {"date": "2026-12-15", "libs": ["core"], "text": "A compact performance window with a details drop-down", "detail": "F9 now cycles counter, window, details and off.", "ref": "99fa09a"},
+    {"date": "2026-12-17", "libs": ["core"], "text": "Restart now stays reachable in the settings sheet", "detail": "And rows can restart for only some of their changes.", "ref": "dc5f7e7"},
+    {"date": "2026-12-18", "libs": ["rex"], "text": "The settings menu for SDK 0.10", "detail": "`AppOptions::settings_menu` opens NHL Legacy's menu on F1 or Back + Start, with the SDK's common settings, saved to the game's .toml, and a restart for \"Next start\" changes.", "ref": "a387dd4"},
+    {"date": "2026-12-18", "libs": ["rex13"], "text": "The settings menu and toasts on SDK 0.13", "detail": "`dock::rex13::InstallSettingsMenu` and `dock::rex13::ShowNotice`, drawn by the same sheet and toast stack as on SDK 0.10. An Exit tab on both SDKs.", "ref": "b8418bd"},
+    {"date": "2026-12-18", "libs": ["rex13"], "text": "dock::rex13::App, with achievements", "detail": "An SDK 0.13 game derives from it: theme and fonts, toasts, unlock toasts and the achievements panel from the title's achievement manager, icons from its XDBF. Needs NHL Legacy's SDK patch 0027.", "ref": "2a4d3d2"},
+    {"date": "2026-12-18", "libs": ["core", "rex13"], "text": "Key rebinding rows", "detail": "Press a key to bind it. On SDK 0.13, `dock::rex13::KeyRows` builds them for the menus' keys and the keyboard as a controller. Controller buttons can't be remapped: SDK 0.13 has no setting for it.", "ref": "2a4d3d2"},
+    {"date": "2026-12-18", "libs": ["tools"], "text": "Core tests and a build check on GitHub", "detail": "The core and its tests on Linux (GCC, clang) and Windows (MSVC), and the launcher library.", "ref": "6e94789"},
+    {"date": "2026-12-19", "libs": ["rex13"], "text": "The SDK 0.13 menu catches up with NHL Legacy's copy", "detail": "Game rows that replace or follow an SDK row, the Keys tab, the Achievements row, connect, restart-pending and save-failed toasts, Sharpening and Output device rows, ultrawide window sizes, F4 unbinding, `RestartGame()`.", "ref": "0d4a4b1"},
+    {"date": "2026-12-19", "libs": ["rex13"], "text": "The pad watcher no longer risks a deadlock", "detail": "`WatchPads` read pads through `IInputSystem::GetState`, which can deadlock from the UI thread. It now takes the `IUISystem` and reads every pad through SDL there. Windows only for now.", "ref": "5ab2de9"},
+    {"date": "2026-12-19", "libs": ["core", "rex"], "text": "Safe start for \"Next start\" settings (SDK 0.10)", "detail": "A launch that tries them and never reaches its first frame hands the next launch the lines that last worked (`<game>.toml.safe-start`).", "ref": "8592f66"},
+    {"date": "2026-12-19", "libs": ["rex13"], "text": "L3 + R3 opens the achievements panel (SDK 0.13)", "detail": "Held for a second, they open and close it.", "ref": "577d180"}
+  ]
+}

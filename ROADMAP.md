@@ -1,5 +1,9 @@
 # Dock UI roadmap
 
+Live page: https://claude.ai/artifact/1y8cJgC4YyDxQSfFzwCpWm, drawn from
+`docs/roadmap/roadmap.json` (`docs/roadmap/index.html` is the page). When this file changes,
+change the JSON to match and republish both files.
+
 ## What's left
 
 ### In Dock UI

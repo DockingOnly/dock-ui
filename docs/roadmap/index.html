@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dock UI roadmap</title>
+<meta name="claude:search" content="A live roadmap for a shared game UI library: a grid of games shows where the library already runs in game, in the launcher and as a performance overlay, then what is left by where the work happens, and a day-by-day record of every part shipped, filterable by library. Drawn as smoked glass cards over a dark backdrop. Also called a project status page, progress tracker or changelog.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#0b0e13);--ink:light-dark(#13161c,#f2f5fa);--dim:light-dark(#4b5463,#a3adbf);--faint:light-dark(#646d7d,#858fa1);
+--line:light-dark(#13161c1c,#ffffff14);--card:light-dark(#f3f5f8,#13171d);--card2:light-dark(#e8ecf1,#1a1f27);
+--accent:#5cccff;--acct:light-dark(#0a6d9c,#5cccff);--gold:#ffc95c;--goldt:light-dark(#8a5a00,#ffc95c);
+--sans:Inter,"Segoe UI",system-ui,-apple-system,Roboto,sans-serif;--mono:ui-monospace,SFMono-Regular,Consolas,monospace}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:24px;-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 var(--sans);overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,60px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+h1,h2,h3{margin:0;line-height:1.1;letter-spacing:-.015em}
+h1{font-size:clamp(36px,5vw,52px);font-weight:700;line-height:1.05;letter-spacing:-.025em}
+h2{font-size:clamp(26px,3vw,34px);font-weight:700}
+h3{font-size:19px;font-weight:600}
+p{margin:0}
+a{color:inherit}
+code{font:13.5px/1.4 var(--mono);overflow-wrap:anywhere;background:var(--card2);padding:1px 5px;border-radius:6px}
+small{font-size:14px;color:var(--dim)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:6px}
+
+/* hero: Dock UI's own glass over a dark scene, in both themes */
+.hero{color-scheme:dark;--ink:#f2f5fa;--dim:#a3adbf;--faint:#858fa1;--line:#ffffff14;--card2:#ffffff12;color:var(--ink);
+  background:radial-gradient(55% 70% at 88% 8%,#13618c 0%,#13618c00 70%),radial-gradient(45% 60% at 4% 100%,#5c4512 0%,#5c451200 72%),radial-gradient(40% 50% at 45% 55%,#0f2a3f 0%,#0f2a3f00 75%),#0b0e13}
+.meta{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px 24px;font-size:14px;color:var(--dim);margin-bottom:22px}
+.meta b{color:var(--ink);font-weight:600}
+.meta nav{display:flex;flex-wrap:wrap;gap:4px 18px}
+.meta nav a{text-decoration:none;color:var(--dim)}
+.meta nav a:hover{color:var(--ink);text-decoration:underline}
+.hg{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.6fr);gap:32px 48px;align-items:start}
+#lede{font-size:17px;color:var(--dim);margin-top:14px;max-width:46ch}
+.score{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px 24px;margin:30px 0 0}
+.score div{display:flex;flex-direction:column-reverse;justify-content:flex-end}
+.score dd{margin:0;font-size:clamp(34px,4vw,46px);font-weight:700;line-height:1;letter-spacing:-.03em}
+.score dd small{font-size:.45em;color:var(--dim);font-weight:600;letter-spacing:0;margin-left:3px}
+.score dt{font-size:14px;color:var(--dim);margin-top:6px;line-height:1.35}
+.score .a dd{color:var(--accent)}
+.score .g dd{color:var(--gold)}
+
+.glass{position:relative;border-radius:22px;background:linear-gradient(180deg,#1c222bcc,#13161cb8 40%,#13161cc4);
+  -webkit-backdrop-filter:blur(22px) saturate(1.15);backdrop-filter:blur(22px) saturate(1.15);
+  box-shadow:0 7px 19px #0000004d,0 1px 2px #00000059,inset 0 1px 0 #ffffff26,inset 0 0 0 1px #ffffff12}
+.glass::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
+  background:radial-gradient(60% 50% at 0% 0%,#5cccff1f,#5cccff00 70%)}
+
+/* where it runs */
+.mx{padding:10px clamp(14px,2vw,24px) 6px}
+.mxh,.mr{display:grid;grid-template-columns:minmax(0,1.35fr) repeat(3,minmax(0,1fr));gap:4px 14px}
+.mxh{padding:10px 0 8px;font-size:14px;color:var(--dim);border-bottom:1px solid var(--line)}
+.mxh h2{font-size:17px;font-weight:600;color:var(--ink);letter-spacing:0}
+.mxh span{align-self:end}
+.mr{padding:13px 0;border-bottom:1px solid var(--line);align-items:start}
+.mr:last-child{border-bottom:0}
+.gn b{display:block;font-weight:600;font-size:16px;line-height:1.3}
+.gn span{font-size:13px;color:var(--faint)}
+.cell{display:flex;flex-direction:column;align-items:flex-start;gap:3px;font-size:13px;color:var(--dim);line-height:1.35}
+.pill{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 11px;border-radius:13px;font-size:13px;font-weight:600;white-space:nowrap}
+.pill::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
+.p-done{background:#5cccff;color:#0b0e13}
+.p-done::before{background:#0b0e13;opacity:.6}
+.p-branch{background:#ffc95c24;color:#ffc95c;box-shadow:inset 0 0 0 1px #ffc95c66}
+.p-todo{color:#c4ccd9;box-shadow:inset 0 0 0 1px #ffffff33}
+.p-todo::before{background:none;box-shadow:inset 0 0 0 1.5px currentColor}
+.p-core{color:#9fe0ff;box-shadow:inset 0 0 0 1px #5cccff59;background:#5cccff14}
+.p-none{color:var(--faint);padding:0 2px;height:auto;font-weight:500}
+.p-none::before{display:none}
+.gnote{grid-column:1/-1;font-size:14px;color:var(--faint);line-height:1.45;max-width:96ch}
+.gnote code,.cell code{font-size:12.5px}
+
+/* lower bands */
+.sh{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 16px;margin-bottom:22px}
+.sh p{color:var(--dim);font-size:15px}
+.lanes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
+.lane{background:var(--card);border-radius:22px;padding:20px 22px 10px;display:flex;flex-direction:column}
+.lane header{padding-bottom:14px;border-bottom:1px solid var(--line)}
+.lane header h3{display:flex;align-items:baseline;gap:10px}
+.lane header h3 span{font-size:15px;color:var(--faint);font-weight:500}
+.lane header p{font-size:14px;color:var(--dim);margin-top:4px;line-height:1.45}
+.lane.sdk{background:repeating-linear-gradient(135deg,var(--card) 0 10px,var(--card2) 10px 12px)}
+.lane ol{list-style:none;margin:0;padding:0}
+.lane li{padding:15px 0;border-bottom:1px solid var(--line)}
+.lane li:last-child{border-bottom:0}
+.lane li b{display:block;font-weight:600;line-height:1.35}
+.lane li p{font-size:14.5px;color:var(--dim);margin-top:5px;line-height:1.5}
+.tags{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin-top:9px;font-size:13px;color:var(--faint)}
+.st{display:inline-flex;align-items:center;height:24px;padding:0 10px;border-radius:12px;font-size:13px;font-weight:600}
+.st-open{box-shadow:inset 0 0 0 1px var(--line);color:var(--dim)}
+.st-branch{background:color-mix(in oklab,var(--gold) 22%,transparent);color:var(--goldt)}
+.st-needs-game{background:color-mix(in oklab,var(--accent) 20%,transparent);color:var(--acct)}
+.st-waiting{background:var(--bg);color:var(--faint);box-shadow:inset 0 0 0 1px var(--line)}
+.ref{font:12.5px var(--mono);color:var(--faint);text-decoration:none}
+.ref:hover{color:var(--acct);text-decoration:underline}
+
+/* shipped */
+.shipped{background:var(--card)}
+.days{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:clamp(4px,1vw,12px);align-items:end;height:170px;margin-bottom:6px}
+.day{display:flex;flex-direction:column;justify-content:flex-end;align-items:stretch;height:100%;text-decoration:none;color:var(--dim);font-size:13px;text-align:center}
+.day i{display:block;border-radius:8px 8px 3px 3px;background:var(--accent);min-height:3px}
+.day.z i{background:var(--line)}
+.day span{font-weight:600;color:var(--ink);margin-bottom:5px;font-size:14px}
+.day.z span{color:var(--faint);font-weight:500}
+.day:hover i{filter:brightness(1.08)}
+.dl{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:clamp(4px,1vw,12px);font-size:13px;color:var(--faint);text-align:center;border-top:1px solid var(--line);padding-top:6px}
+.dcap{font-size:14px;color:var(--dim);margin:8px 0 34px}
+.libs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin-bottom:30px}
+.lib{all:unset;box-sizing:border-box;cursor:pointer;background:var(--bg);border-radius:18px;padding:14px 16px;display:flex;flex-direction:column;gap:3px;min-height:44px;box-shadow:inset 0 0 0 1px var(--line)}
+.lib b{font-size:16px;font-weight:600;display:flex;justify-content:space-between;gap:8px}
+.lib b em{font-style:normal;color:var(--acct)}
+.lib code{align-self:flex-start;font-size:12.5px;background:none;padding:0;color:var(--faint)}
+.lib span{font-size:13.5px;color:var(--dim);line-height:1.4}
+.lib:hover{box-shadow:inset 0 0 0 1px var(--acct)}
+.lib[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--acct);background:color-mix(in oklab,var(--accent) 10%,var(--bg))}
+.lib:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.fl{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;font-size:14px;color:var(--dim);margin:-14px 0 18px;min-height:24px}
+.fl button{font:inherit;color:var(--acct);background:none;border:0;padding:8px 2px;cursor:pointer;text-decoration:underline}
+.log{list-style:none;margin:0;padding:0}
+.dg{display:grid;grid-template-columns:110px minmax(0,1fr);gap:4px 28px;padding:18px 0;border-top:1px solid var(--line)}
+.dg>time{font-weight:600;font-size:15px;padding-top:2px}
+.dg>time small{display:block;font-weight:400;font-size:13px;color:var(--faint)}
+.dg ul{list-style:none;margin:0;padding:0;display:grid;gap:14px}
+.dg li b{font-weight:600}
+.dg li p{font-size:14.5px;color:var(--dim);margin-top:3px;line-height:1.5}
+.lt{display:inline-flex;align-items:center;height:22px;padding:0 9px;border-radius:11px;font-size:12.5px;font-weight:600;background:var(--bg);color:var(--dim);box-shadow:inset 0 0 0 1px var(--line)}
+.lt.core{color:var(--acct)}
+.dg li .tags{margin-top:6px}
+
+/* setup */
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:20px 40px;margin:0}
+.facts div{border-top:1px solid var(--line);padding-top:12px}
+.facts dt{font-size:14px;color:var(--faint)}
+.facts dd{margin:4px 0 0;line-height:1.5}
+#src{margin-top:34px;font-size:14px;color:var(--faint);line-height:1.6}
+.err{color:#ff7a70}
+
+@media(max-width:1100px){.hg{grid-template-columns:minmax(0,1fr)}#lede{max-width:64ch}.score{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:980px){.lanes{grid-template-columns:minmax(0,1fr)}.libs{grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr))}}
+@media(max-width:640px){
+  .score{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .mxh{display:block;padding-top:6px}.mxh span{display:none}
+  .mr{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px 10px}
+  .gn{grid-column:1/-1}
+  .cell::before{content:attr(data-l);font-size:12.5px;color:var(--faint)}
+  .pill{height:24px;padding:0 9px;font-size:12.5px}
+  .dg{grid-template-columns:minmax(0,1fr);gap:10px}
+  .days{height:130px}
+  .day span{font-size:13px}
+}
+@media(prefers-reduced-motion:no-preference){.day i{transition:height .6s cubic-bezier(.2,.75,.25,1)}}
+</style>
+</head>
+<body>
+<header class="band hero">
+  <div class="wrap">
+    <div class="meta"><span id="upd">Loading the roadmap…</span>
+      <nav aria-label="Sections"><a href="#where">Where it runs</a><a href="#left">What's left</a><a href="#shipped">Shipped</a><a href="#setup">Setup</a></nav></div>
+    <div class="hg">
+      <div>
+        <h1 id="title">Dock UI roadmap</h1>
+        <p id="lede"></p>
+        <dl class="score" id="score"></dl>
+      </div>
+      <figure class="glass mx" id="where" style="margin:0" aria-labelledby="mxt">
+        <div class="mxh"><h2 id="mxt">Where it runs</h2><span>In game</span><span>Launcher</span><span>Performance overlay</span></div>
+        <div id="games"></div>
+      </figure>
+    </div>
+  </div>
+</header>
+
+<section class="band" id="left">
+  <div class="wrap">
+    <div class="sh"><h2>What's left</h2><p id="leftsum"></p></div>
+    <div class="lanes" id="lanes"></div>
+  </div>
+</section>
+
+<section class="band shipped" id="shipped">
+  <div class="wrap">
+    <div class="sh"><h2>Shipped</h2><p id="shipsum"></p></div>
+    <div class="days" id="days" aria-label="Parts shipped each day"></div>
+    <div class="dl" id="dl" aria-hidden="true"></div>
+    <p class="dcap" id="dcap"></p>
+    <div class="libs" id="libs" role="group" aria-label="Show one library"></div>
+    <div class="fl" id="fl" aria-live="polite"></div>
+    <ol class="log" id="log"></ol>
+  </div>
+</section>
+
+<section class="band" id="setup">
+  <div class="wrap">
+    <div class="sh"><h2>Setup</h2></div>
+    <dl class="facts" id="facts"></dl>
+    <p id="src"></p>
+  </div>
+</section>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+const tx = s => esc(s).replace(/`([^`]+)`/g, '<code>$1</code>');
+const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const pd = s => { const [y, m, d] = String(s).split('-').map(Number); return new Date(y, m - 1, d); };
+const fd = (s, yr) => { if (!s) return ''; const d = pd(s); return `${MON[d.getMonth()]} ${d.getDate()}${yr ? ', ' + d.getFullYear() : ''}`; };
+const key = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const WD = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const STATE = {done: 'Done', branch: 'On a branch', todo: 'Not yet', core: 'Core only', none: '—'};
+const STATUS = {open: 'To do', branch: 'Written, not built', 'needs-game': 'Needs a game', waiting: 'Waiting on the SDK'};
+const COLS = [['game', 'In game'], ['launcher', 'Launcher'], ['perf', 'Performance overlay']];
+let D, repo = '', filter = '';
+
+const refA = r => /^[0-9a-f]{7,40}$/.test(r || '') && repo
+  ? `<a class="ref" href="https://github.com/${esc(repo)}/commit/${esc(r)}" title="Commit ${esc(r)} on GitHub">${esc(r)}</a>` : '';
+const libName = id => (D.libraries.find(l => l.id === id) || {name: id}).name;
+
+function renderTop() {
+  const p = D.project, open = D.open, ship = D.shipped;
+  $('upd').innerHTML = `Updated <b>${esc(fd(D.updated, true))}</b>${D.commit ? ' at ' + refA(D.commit) : ''} · <a href="https://github.com/${esc(repo)}">${esc(repo)}</a>`;
+  $('lede').textContent = p.aim;
+  const rex = D.games.filter(g => /^ReX/.test(g.engine)), inGame = rex.filter(g => g.game.state === 'done').length;
+  const branches = D.games.flatMap(g => COLS.map(([k]) => g[k])).filter(c => c && c.state === 'branch').length;
+  const waiting = open.filter(o => o.status === 'waiting').length;
+  const score = [
+    ['a', String(ship.length), `parts shipped since ${fd(p.started)}`],
+    ['', `${inGame}<small>of ${rex.length}</small>`, 'ReX games run it in game'],
+    ['g', String(branches), branches === 1 ? 'game branch waiting for a build and a try' : 'game branches waiting for a build and a try'],
+    ['', String(open.length), `items left, ${waiting} of them waiting on the SDK`]
+  ];
+  $('score').innerHTML = score.map(([c, v, l]) => `<div class="${c}"><dt>${esc(l)}</dt><dd>${v}</dd></div>`).join('');
+}
+
+function renderGames() {
+  $('games').innerHTML = D.games.map(g => `<div class="mr">
+    <div class="gn"><b>${esc(g.name)}</b><span>${esc(g.engine)}</span></div>
+    ${COLS.map(([k, label]) => { const c = g[k] || {state: 'none'};
+      return `<div class="cell" data-l="${esc(label)}"><span class="pill p-${esc(c.state)}">${esc(c.label || STATE[c.state] || c.state)}</span>${c.date ? `<span>${esc(fd(c.date))}</span>` : ''}${c.note ? `<span>${tx(c.note)}</span>` : ''}</div>`; }).join('')}
+    ${g.note ? `<p class="gnote">${tx(g.note)}</p>` : ''}</div>`).join('');
+}
+
+function renderLanes() {
+  const by = id => D.open.filter(o => o.lane === id);
+  const dock = by('dock').length, games = by('games').length, sdk = by('sdk').length;
+  $('leftsum').textContent = `${D.open.length} items: ${dock} here, ${games} in the games and launchers, ${sdk} waiting on the SDK`;
+  $('lanes').innerHTML = D.lanes.map(l => { const items = by(l.id);
+    return `<section class="lane ${esc(l.id)}"><header><h3>${esc(l.name)}<span>${items.length}</span></h3><p>${esc(l.about)}</p></header>
+      <ol>${items.map(o => `<li><b>${tx(o.text)}</b>${o.detail ? `<p>${tx(o.detail)}</p>` : ''}
+        <div class="tags"><span class="st st-${esc(o.status)}">${esc(STATUS[o.status] || o.status)}</span>${o.since ? `<span>Since ${esc(fd(o.since))}</span>` : ''}${refA(o.ref)}</div></li>`).join('')}</ol></section>`; }).join('');
+}
+
+function renderDays() {
+  const start = pd(D.project.started), end = pd(D.updated), days = [];
+  for (let d = new Date(start); d <= end; d.setDate(d.getDate() + 1)) days.push(key(d));
+  const n = k => D.shipped.filter(s => s.date === k && (!filter || s.libs.includes(filter))).length;
+  const counts = days.map(n), max = Math.max(1, ...counts);
+  $('days').innerHTML = days.map((k, i) => { const c = counts[i];
+    return `<a class="day${c ? '' : ' z'}" ${c ? `href="#d-${k}"` : 'aria-disabled="true"'} title="${esc(fd(k))}: ${c} ${c === 1 ? 'part' : 'parts'}"><span>${c}</span><i style="height:${c ? Math.max(4, c / max * 82) : 2}%"></i></a>`; }).join('');
+  $('dl').innerHTML = days.map(k => `<span>${pd(k).getDate()}</span>`).join('');
+  const s = pd(D.project.started), e = pd(D.updated);
+  $('dcap').textContent = `Parts shipped each day, ${fd(D.project.started)} to ${fd(D.updated, true)}${filter ? ', ' + libName(filter) + ' only' : ''}. ${s.getMonth() === e.getMonth() ? MON[s.getMonth()] + ' ' + s.getFullYear() + '.' : ''}`;
+}
+
+function renderLibs() {
+  $('libs').innerHTML = D.libraries.map(l => { const c = D.shipped.filter(s => s.libs.includes(l.id)).length;
+    return `<button class="lib" type="button" id="lib-${esc(l.id)}" data-lib="${esc(l.id)}" aria-pressed="${filter === l.id}"><b>${esc(l.name)}<em>${c}</em></b><code>${esc(l.target)}</code><span>${esc(l.holds)}</span></button>`; }).join('');
+}
+
+function renderLog() {
+  const list = D.shipped.map((s, i) => ({...s, i})).filter(s => !filter || s.libs.includes(filter))
+    .sort((a, b) => b.date.localeCompare(a.date) || a.i - b.i);
+  const groups = [];
+  for (const s of list) { const g = groups[groups.length - 1]; if (g && g.date === s.date) g.items.push(s); else groups.push({date: s.date, items: [s]}); }
+  $('log').innerHTML = groups.map(g => `<li class="dg" id="d-${esc(g.date)}"><time datetime="${esc(g.date)}">${esc(fd(g.date))}<small>${WD[pd(g.date).getDay()]} · ${g.items.length} ${g.items.length === 1 ? 'part' : 'parts'}</small></time>
+    <ul>${g.items.map(s => `<li><b>${tx(s.text)}</b>${s.detail ? `<p>${tx(s.detail)}</p>` : ''}
+      <div class="tags">${s.libs.map(l => `<span class="lt ${esc(l)}">${esc(libName(l))}</span>`).join('')}${refA(s.ref)}</div></li>`).join('')}</ul></li>`).join('');
+  $('shipsum').textContent = `${D.shipped.length} parts across ${D.libraries.length} libraries, newest first`;
+  $('fl').innerHTML = filter ? `<span>Showing ${list.length} ${list.length === 1 ? 'part' : 'parts'} in ${esc(libName(filter))}.</span><button type="button" id="all">Show all</button>` : '';
+}
+
+function renderShipped() { renderDays(); renderLibs(); renderLog(); }
+
+function renderSetup() {
+  const p = D.project;
+  const facts = [
+    ['How games take it', p.intake ? tx(p.intake) : ''],
+    ['Started', `${esc(fd(p.started, true))}, from 3on3NHL-recomp's <code>src/dock</code>, which became this repo`],
+    ['License', tx(p.license.replace(/\b([0-9a-f]{7})\b/g, '`$1`'))],
+    ['Look', `One style for every surface, in <code>${esc(p.style)}</code>: smoked glass, the accent set per game, Inter or Segoe UI`]
+  ];
+  $('facts').innerHTML = facts.filter(f => f[1]).map(([t, d]) => `<div><dt>${esc(t)}</dt><dd>${d}</dd></div>`).join('');
+  $('src').innerHTML = `Data: <code>docs/roadmap/roadmap.json</code> (${esc(D.format)}), updated ${esc(fd(D.updated, true))}${D.commit ? ' at ' + refA(D.commit) : ''}. The notes behind each item are in <a href="https://github.com/${esc(repo)}/blob/main/${esc(p.plan)}">${esc(p.plan)}</a>.`;
+}
+
+function setFilter(id) {
+  filter = filter === id ? '' : id;
+  try { filter ? localStorage.setItem('dock-roadmap-lib', filter) : localStorage.removeItem('dock-roadmap-lib'); } catch (e) {}
+  renderShipped();
+  const b = id && $('lib-' + id); if (b) b.focus();
+}
+
+function render(data) {
+  D = data; repo = D.project.repo || '';
+  try { const f = localStorage.getItem('dock-roadmap-lib'); if (f && D.libraries.some(l => l.id === f)) filter = f; } catch (e) {}
+  renderTop(); renderGames(); renderLanes(); renderShipped(); renderSetup();
+  if (location.hash) { const el = document.getElementById(decodeURIComponent(location.hash.slice(1))); if (el) el.scrollIntoView({block: 'start'}); }
+}
+
+$('libs').addEventListener('click', e => { const b = e.target.closest('[data-lib]'); if (b) setFilter(b.dataset.lib); });
+$('fl').addEventListener('click', e => { if (e.target.id === 'all') setFilter(''); });
+$('days').addEventListener('click', e => { const a = e.target.closest('a.day'); if (a && !a.getAttribute('href')) e.preventDefault(); });
+addEventListener('claude:export', e => {
+  if (!D) return;
+  e.detail.setRows('#log', D.shipped.map(s => ({Date: s.date, Part: s.text, Detail: s.detail || '', Libraries: s.libs.map(libName).join(', '), Commit: s.ref || ''})));
+});
+
+fetch('roadmap.json', {cache: 'no-store'})
+  .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+  .then(render)
+  .catch(err => {
+    $('upd').textContent = "Couldn't load the roadmap";
+    $('lede').innerHTML = `<span class="err">This page reads <code>roadmap.json</code> from its own folder.</span> Open the published page, or serve <code>docs/roadmap</code> (<code>python -m http.server</code>) and open it there. (${esc(err.message)})`;
+  });
+}
+</script>
+</body>
+</html>
