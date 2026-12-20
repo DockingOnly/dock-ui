@@ -388,6 +388,59 @@ public class XdvdfsTests
         Assert.False(string.IsNullOrWhiteSpace(ex.Hint));
     }
 
+    [Fact]
+    public void TheDiscImageGoesInTheTomlAndComesBack()
+    {
+        using var dir = new TempDir();
+        // The player's file with tables, as the game writes it: the key goes above them, where
+        // TOML reads it as the top level's (at the end it would be [ui]'s).
+        string toml = dir.File("game.toml", "# the player's\r\nvsync = true\r\n\r\n[gpu]\r\nresolution_scale_x = 3\r\n\r\n[ui]\r\nfullscreen = true\r\n");
+        string image = Path.Combine(dir.Path, "Games (USA, Europe)", "NHL Légacy, #1.iso");
+        GameSource.UseDiscImage(toml, image);
+        string line = "title.game_root = \"" + image.Replace('\\', '/') + "\"";  // no backslashes to escape
+        Assert.Equal("# the player's\r\nvsync = true\r\n" + line + "\r\n\r\n[gpu]\r\nresolution_scale_x = 3\r\n\r\n[ui]\r\nfullscreen = true\r\n",
+            File.ReadAllText(toml));
+        Assert.Equal(image, GameSource.DiscImageIn(toml));
+        GameSource.UseDiscImage(toml, image + ".2");  // again: one line, replaced in place
+        Assert.Single(File.ReadAllLines(toml), l => l.StartsWith("title.game_root", StringComparison.Ordinal));
+        Assert.Equal(2, Array.IndexOf(File.ReadAllLines(toml), File.ReadAllLines(toml).First(l => l.StartsWith("title.game_root", StringComparison.Ordinal))));
+    }
+
+    [Fact]
+    public void TheInstalledCopyIsTheImageTheTomlNames()
+    {
+        using var dir = new TempDir();
+        string image = Sample().Write(Path.Combine(dir.Path, "disc", "game.iso"));
+        string gameDir = Path.Combine(dir.Path, "game");
+        Directory.CreateDirectory(gameDir);
+        File.WriteAllBytes(Path.Combine(gameDir, "default.xex"), Xex);
+        string toml = Path.Combine(dir.Path, "game.toml");
+
+        Assert.Equal(SourceKind.Folder, GameSource.Installed(toml, gameDir)!.Kind);  // no key: the folder
+        GameSource.UseDiscImage(toml, image);
+        var installed = GameSource.Installed(toml, gameDir)!;
+        Assert.Equal(SourceKind.DiscImage, installed.Kind);  // the key wins, as in the game
+        Assert.True(installed.PlaysInPlace);
+        Assert.Equal(Path.GetFullPath(image), installed.Path);
+        File.Move(image, image + ".moved");
+        Assert.Null(GameSource.Installed(toml, gameDir));  // the image is gone: nothing to play
+        GameConfig.Remove(toml, "title.game_root");
+        File.Delete(Path.Combine(gameDir, "default.xex"));
+        Assert.Null(GameSource.Installed(toml, gameDir));
+    }
+
+    [Fact]
+    public void TakesDefaultXexOutOfTheImage()
+    {
+        using var dir = new TempDir();
+        string image = Sample(0x2080000).Write(Path.Combine(dir.Path, "game.iso"));
+        string xex = GameSource.TakeXex(image, Path.Combine(dir.Path, "build", "game"));
+        Assert.Equal(Path.Combine(dir.Path, "build", "game", "default.xex"), xex);
+        Assert.Equal(Xex, File.ReadAllBytes(xex));
+        string other = new DiscBuilder(0, DiscBuilder.File("video.wmv", Bytes(3000, 9))).Write(Path.Combine(dir.Path, "extras.iso"));
+        Assert.Throws<GameSourceException>(() => GameSource.TakeXex(other, Path.Combine(dir.Path, "x")));
+    }
+
     /// <summary>Progress&lt;T&gt; posts to the thread pool; this reports on the caller's thread.</summary>
     sealed class SyncProgress(Action<(long, long)> report) : IProgress<(long Done, long Total)>
     {

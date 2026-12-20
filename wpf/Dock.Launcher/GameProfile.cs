@@ -49,6 +49,17 @@ public sealed class GameProfile
     /// launcher's messages ask for one first. Packages and unpacked folders are taken either way.</summary>
     public bool OnDisc { get; init; }
 
+    /// <summary>The game reads its files straight from a disc image: the key in its .toml that
+    /// names them, dotted when it is a table's (NHL Legacy's title.game_root, the SDK's setting). Set, a disc image the player picks isn't
+    /// unpacked: the build takes default.xex out of it, and the install points the game at the
+    /// image where it is. Null: a disc image is unpacked into game\ like a package.</summary>
+    public string? DiscImageSetting { get; init; }
+
+    /// <summary>What the build makes besides the exe and its DLLs that goes next to the launcher
+    /// too: files or folders, as paths in the build folder (NHL's dock-fonts and its save
+    /// import tool).</summary>
+    public IReadOnlyList<string> InstallExtra { get; init; } = [];
+
     /// <summary>The launcher's own name, which a release names its exe after (the AssemblyName
     /// in the launcher's .csproj). The running launcher's by default.</summary>
     public string LauncherName { get; init; } = Assembly.GetEntryAssembly()?.GetName().Name ?? "Launcher";

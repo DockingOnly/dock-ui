@@ -565,6 +565,8 @@ What a game does differently goes in the profile:
 | `UpdateEntry` | Handling one of a release's top-level entries itself. NHL moves the player's `roster\headshots-user` into the new `roster` with `swap.Move` (undone with the rest if the update fails); nbajam refreshes `mods\README.txt` with `swap.AfterSwap` and returns true to leave `mods` alone. `UndoIncompleteHint` tells the player where such files are if an undo stops halfway |
 | `AfterInstall` | The game's own files at the end of a build (nbajam's patch notes and `mods` folder) |
 | `OnDisc` | The game came on a disc: messages ask for the disc image first, and a folder is searched for one before packages (NHL) |
+| `DiscImageSetting` | The game reads its files straight from a disc image: the key in its .toml that names them, dotted when it is a table's (NHL's `title.game_root`). A disc image isn't unpacked then: the build takes `default.xex` out of it, the install points the game at the image where it is, and `--play` says so if it has moved. `GameSource.Installed()` is the copy in use either way |
+| `InstallExtra` | What the build makes besides the exe and its DLLs that goes next to the launcher too, files or folders (NHL's `dock-fonts` and save import tool) |
 | `ReportFiles`, `CrashDumpPattern` | More files in a problem report; the game's crash dump names |
 | `ReleaseZipSuffix`, `UserAgent`, `EnvPrefix`, `LauncherName`, `Repo` | When the defaults don't fit |
 | `LauncherCli.AddCommand` | Commands of the game's own (nbajam's `--add-mod`) |
