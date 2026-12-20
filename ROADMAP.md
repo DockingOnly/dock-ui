@@ -1,12 +1,43 @@
 # Dock UI roadmap
 
-## Now
+## What's left
+
+### In Dock UI
+
+- [ ] Check in a game what was only compile-checked here (Dec 19 2026). `dock::rex13::WatchPads`:
+      no game calls it yet, and its Windows SDL path was built against stand-in headers. The safe
+      start in `dock::App` on SDK 0.10: the core's part has tests, the `dock::App` part none. The
+      first game to use each checks it
+- [ ] Pad reads off Windows on SDK 0.13: the menu's Back + Start, the achievements panel and
+      `WatchPads` find SDL by its DLL, so Linux builds read no pad there
+
+### In the games and launchers
+
+- [ ] Move the 3on3NHL launcher onto `Dock.Wpf` (nbajam's done Dec 10 2026)
+- [ ] A shared launcher core: build pipeline, toolchain, STFS, updater are ~90% the same in both
+- [ ] nbajam's video.pending onto Dock UI's safe start (`dock::App`, SDK 0.10)
+- [ ] The back-ports still open (table below): blur-recomp and nflblitz-recomp in game, the
+      3on3NHL and NHL Legacy launchers, 3on3NHL's performance overlay, and a toast host for each
+      game not on ReX
+
+### In the ReXGlue SDK
+
+- [ ] Frame generation, so the performance window's frame gen row has something to report
+- [ ] The in-game blur in the Vulkan presenter (Linux builds): `patches/rexglue/0031` is D3D12 only
+- [ ] A hook before SDK 0.13 reads `app.config_file`, so safe start covers
+      `dock::rex13::InstallSettingsMenu` too (the SDK holds "Next start" values itself there)
+- [ ] A pad-read call on SDK 0.13, for the performance window's input latency row (NHL Legacy
+      shows none)
+
+## Setup
 
 - [x] Extract `src/dock` from 3on3NHL-recomp into this repo (core and ReX layers, CMake
       INTERFACE libraries, style guide).
 - [x] Switch 3on3NHL-recomp to the submodule (`thirdparty/dock-ui`, link `dock_ui_rex`,
       delete `src/dock`): done on its `feature/secret-characters` branch, reaches main with it.
 - [x] GitHub remote: https://github.com/DockingOnly/dock-ui (public)
+- [x] License: PolyForm Strict 1.0.0 from `4b40c8c` (Dec 19 2026); versions up to `8592f66` stay
+      under MIT
 
 ## Components
 
@@ -19,8 +50,7 @@
 - [x] Bundle an open font (Inter 4.1, OFL) so Linux builds look the same without installed fonts
 - [x] Shared launcher library `wpf/Dock.Wpf`: theme, buttons, progress bar, scroll bars,
       achievements page (`AchievementsView`, `AchievementStore`) and toasts
-- [ ] Move the 3on3NHL and nbajam launchers onto `Dock.Wpf` (nbajam done Dec 10 2026; 3on3NHL left)
-- [ ] A shared launcher core: build pipeline, toolchain, STFS, updater are ~90% the same in both
+- [x] nbajam's launcher on `Dock.Wpf` (Dec 10 2026)
 - [x] A shared settings sheet (`dock::SettingsSheet`, core layer, any SDK), lifted from NHL
       Legacy's F1 menu (Dec 12 2026). Games describe rows; the sheet draws and drives them
 - [x] Move NHL Legacy's F1 menu onto `dock::SettingsSheet` (its rows stay in the game; Dec 12 2026)
@@ -33,10 +63,7 @@
 - [x] A safe start for the menu's "Next start" rows on SDK 0.10 (Dec 19 2026): a launch that tries
       them and never reaches `AppOptions::ready` hands the next one the lines that last worked
       (`dock::NoteSafeStart` / `CheckSafeStart` / `ConfirmSafeStart` in the core, `dock::App`,
-      `<game>.toml.safe-start`). nbajam's video.pending does this for its own rows and can move
-      onto it
-- [ ] The same safe start on SDK 0.13 (`dock::rex13::InstallSettingsMenu`), where the SDK holds
-      "Next start" values itself: needs a hook before the SDK reads `app.config_file`
+      `<game>.toml.safe-start`)
 - [x] Key rebinding rows (press a key to bind) in the sheet (Dec 18 2026): `SettingRow::keys` and
       `SettingRow::listen` in the core; the host reads the key. On SDK 0.13,
       `dock::rex13::KeyRows` builds them for the menus' keys (`ui.bind.*`) and the keyboard as a
@@ -76,11 +103,9 @@
       (NHL Legacy found it, LOG 2026-12-14; Dec 19 2026): it takes the `IUISystem`, and each look
       runs there and reads every pad through SDL (`host::ReadPads`, `src/rex13/dock_host_pad.cpp`).
       Windows only, as the host pad reads are
-- [ ] Frame generation in the SDK, so the window's frame gen row has something to report
 - [x] Real backdrop blur in launchers (`wpf/Dock.Wpf/DockGlass.cs`)
 - [x] Real backdrop blur in game, via an SDK render pass (`patches/rexglue/0031`, D3D12;
       checked in nbajam Dec 11 2026)
-- [ ] The same blur in the Vulkan presenter (Linux builds)
 
 ## Back-ports
 
@@ -90,5 +115,5 @@
 | nbajam-recomp (OFE Plus) | ReX | Done (Dec 10 2026) | Done (Dec 10 2026) | Branch `claude/youthful-curie-36utn6` (Dec 13 2026), on the settings menu branch: F9, Settings > Display row, latency | First game on `dock::App`; unlock toasts stay out while RecompLauncher shows its popup. The game writes `584111EC.list.json` and icons for the launcher's page  |
 | blur-recomp | ReX | Not yet | none | — |  |
 | nflblitz-recomp | ReX | Not yet | none | — |  |
-| nhl legacy recomp | ReX (SDK 0.13) | Done (Dec 18 2026) | Not yet (M6) | F9 via `dock_ui_rex13`, menu row; no latency (no pad-read call in SDK 0.13) | On `dock::rex13::App` (branch `claude/rex13-app`): toasts, the achievements panel (F7, SDK patch 0027), key rows in its own F1 menu, which still keeps its own copy of the menu  |
+| nhl legacy recomp | ReX (SDK 0.13) | Done (Dec 18 2026) | Not yet (M6) | F9 via `dock_ui_rex13`, menu row; no latency (no pad-read call in SDK 0.13) | On `dock::rex13::App`: toasts, the achievements panel (F7, SDK patch 0027). On `dock::rex13::InstallSettingsMenu` (Dec 19 2026): its F1 menu keeps only NHL's own rows and words  |
 | mgtt / switch / lbp / automodellista | not ReX | Core only | none | — | Need their own toast host; the core layer works anywhere ImGui does  |
