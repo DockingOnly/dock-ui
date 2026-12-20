@@ -59,6 +59,12 @@ public static class LauncherCli
             Out.WriteLine("The game isn't built yet. Set it up again to build it.");
             return NotBuiltExitCode;
         }
+        if (GameSource.InstalledDiscImage() is { } image && !File.Exists(image))
+        {
+            Out.WriteLine($"The game plays from your disc image, and it isn't at {image} any more.");
+            Out.WriteLine("Put it back there, or set the game up again with it where it is now.");
+            return NotBuiltExitCode;
+        }
         var psi = new ProcessStartInfo(AppPaths.GameExe) { WorkingDirectory = AppPaths.BaseDir, UseShellExecute = false };
         foreach (string arg in gameArgs) psi.ArgumentList.Add(arg);
         var game = Process.Start(psi) ?? throw new InvalidOperationException($"{GameProfile.Current.ExeName} didn't start.");
@@ -101,8 +107,8 @@ public static class LauncherCli
         try
         {
             if (gamePath != null) source = GameSource.Resolve(gamePath);
-            else if (AppPaths.GameUnpacked) source = GameSource.FromFolder(AppPaths.GameDir);
-            else return Fail("No copy of the game was given, and none is unpacked yet.", "Pick your copy of the game and set it up again.");
+            else if (GameSource.Installed() is { } installed) source = installed;
+            else return Fail("No copy of the game was given, and none is set up yet.", "Pick your copy of the game and set it up again.");
         }
         catch (GameSourceException ex)
         {
@@ -112,9 +118,11 @@ public static class LauncherCli
         }
 
         var built = BuildInfo.Load();
-        if (AppPaths.GameBuilt && AppPaths.GameUnpacked && built != null
-            && built.KitVersion == kit.Version && built.XexSha256 == source.XexSha256)
+        if (AppPaths.GameBuilt && built != null && built.KitVersion == kit.Version && built.XexSha256 == source.XexSha256
+            && (source.PlaysInPlace || AppPaths.GameUnpacked))
         {
+            // The same game in another place needs no new build: the game is pointed at it.
+            if (source.PlaysInPlace) GameSource.UseDiscImage(source.Path);
             Progress(1, "Already built");
             return 0;
         }

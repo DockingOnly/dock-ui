@@ -18,6 +18,22 @@ public class GameConfigTests
     }
 
     [Fact]
+    public void ANewKeyGoesAboveTheFirstTable()
+    {
+        using var dir = new TempDir();
+        string toml = dir.File("game.toml", "vsync = true\n\n[gpu]\nscale = 3\n");
+        GameConfig.Set(toml, "mod", "\"x\"");
+        Assert.Equal("vsync = true\nmod = \"x\"\n\n[gpu]\nscale = 3\n", File.ReadAllText(toml));
+        string tablesOnly = dir.File("tables.toml", "[ui]\nfullscreen = true\n");
+        GameConfig.Set(tablesOnly, "title.game_root", "\"D:/g.iso\"");
+        Assert.Equal("title.game_root = \"D:/g.iso\"\n[ui]\nfullscreen = true\n", File.ReadAllText(tablesOnly));
+        // Mixed line endings (edited by hand and by the game): each line keeps its own.
+        string mixed = dir.File("mixed.toml", "# mine\n[gpu]\nscale = 1\r\n");
+        GameConfig.Set(mixed, "title.game_root", "\"D:/g.iso\"");
+        Assert.Equal("# mine\ntitle.game_root = \"D:/g.iso\"\r\n[gpu]\nscale = 1\r\n", File.ReadAllText(mixed));
+    }
+
+    [Fact]
     public void GetTakesTheLastLineAndDropsCommentsOutsideQuotes()
     {
         using var dir = new TempDir();

@@ -30,6 +30,62 @@ public sealed class GameSource
 
     public bool IsKnownVersion => string.Equals(XexSha256, Game.KnownXexSha256, StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>A disc image the game is played from where it is (<see cref="GameProfile.DiscImageSetting"/>),
+    /// rather than unpacked.</summary>
+    public bool PlaysInPlace => Kind == SourceKind.DiscImage && Game.DiscImageSetting != null;
+
+    /// <summary>The copy the game uses now: the disc image its .toml points it at, else the game
+    /// folder unpacked earlier. Null when there is none, or it's gone or can't be read.</summary>
+    public static GameSource? Installed() => Installed(AppPaths.GameSettings, AppPaths.GameDir);
+
+    internal static GameSource? Installed(string toml, string gameDir)
+    {
+        try
+        {
+            if (DiscImageIn(toml) is { } image) return File.Exists(image) ? FromDiscImage(image) : null;
+            if (File.Exists(System.IO.Path.Combine(gameDir, "default.xex"))) return FromFolder(gameDir);
+        }
+        catch (Exception ex) when (ex is GameSourceException or IOException or UnauthorizedAccessException) { }
+        return null;
+    }
+
+    /// <summary>True when the game has a copy to play: the disc image it's pointed at is there, or
+    /// a game folder was unpacked. Cheaper than <see cref="Installed()"/>: nothing is read.</summary>
+    public static bool HasInstalledCopy => InstalledDiscImage() is { } image ? File.Exists(image) : AppPaths.GameUnpacked;
+
+    /// <summary>The disc image the game's .toml points it at, whether or not it's still there;
+    /// null when the game doesn't run from one.</summary>
+    public static string? InstalledDiscImage() => DiscImageIn(AppPaths.GameSettings);
+
+    internal static string? DiscImageIn(string toml) =>
+        Game.DiscImageSetting is { } key && GameConfig.Get(toml, key) is { Length: > 0 } path
+            ? path.Replace('/', System.IO.Path.DirectorySeparatorChar)
+            : null;
+
+    /// <summary>Points the game at a disc image (<see cref="GameProfile.DiscImageSetting"/> in
+    /// its .toml), with forward slashes so the TOML string needs no escapes.</summary>
+    public static void UseDiscImage(string image) => UseDiscImage(AppPaths.GameSettings, image);
+
+    internal static void UseDiscImage(string toml, string image)
+    {
+        if (Game.DiscImageSetting is not { } key) return;
+        GameConfig.Set(toml, key, "\"" + System.IO.Path.GetFullPath(image).Replace('\\', '/') + "\"");
+    }
+
+    /// <summary>Takes default.xex out of a disc image into a folder (for the recompile) and
+    /// returns its path there.</summary>
+    public static string TakeXex(string image, string folder)
+    {
+        using var disc = XdvdfsImage.TryOpen(image)
+            ?? throw new GameSourceException("Your disc image can no longer be read.", "Was it moved or deleted?");
+        var entry = disc.Find("default.xex")
+            ?? throw new GameSourceException("The disc image doesn't hold a game (default.xex is missing).");
+        Directory.CreateDirectory(folder);
+        string dest = System.IO.Path.Combine(folder, "default.xex");
+        using (var output = File.Create(dest)) disc.CopyTo(entry, output, null, CancellationToken.None);
+        return dest;
+    }
+
     /// <summary>Works out what the player pointed at: a package, a disc image, a folder with
     /// either somewhere inside it, or an unpacked copy. Throws <see cref="GameSourceException"/>
     /// with a message for the player when it is none of those.</summary>

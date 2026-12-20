@@ -58,6 +58,8 @@ public sealed partial class BuildPipeline(GameSource source, ToolchainStatus too
     string WorkSrc => Path.Combine(AppPaths.WorkDir, "src");
     string WorkBin => Path.Combine(AppPaths.WorkDir, "bin");
     string WorkState => Path.Combine(AppPaths.WorkDir, "state.json");
+    /// <summary>Where a game that plays from its disc image has default.xex for the recompile.</summary>
+    string WorkGame => Path.Combine(AppPaths.WorkDir, "game");
 
     public async Task RunAsync(CancellationToken cancel)
     {
@@ -119,6 +121,13 @@ public sealed partial class BuildPipeline(GameSource source, ToolchainStatus too
         if (source.Kind == SourceKind.Installed)
         {
             ui.SetStage(Stage.Unpack, StageState.Skipped, "Already unpacked");
+            return;
+        }
+        if (source.PlaysInPlace)
+        {
+            // The game reads the image itself; the build takes default.xex out of it (Prepare).
+            Log($"The game plays from the disc image where it is: {source.Path}");
+            ui.SetStage(Stage.Unpack, StageState.Skipped, "Plays from your disc image, nothing to unpack");
             return;
         }
         Begin(Stage.Unpack, "Reading your copy of the game");
@@ -224,17 +233,24 @@ public sealed partial class BuildPipeline(GameSource source, ToolchainStatus too
 
         ui.SetProgress(Stage.Prepare, 0.2, "Copying the port's source code");
         CopyDirectory(AppPaths.KitSource, WorkSrc, null, cancel, onlyIfChanged: true);
-        WriteManifest();
+        string gameDir = AppPaths.GameDir;
+        if (source.PlaysInPlace)
+        {
+            gameDir = WorkGame;
+            GameSource.TakeXex(source.Path, gameDir);
+            Log($"Took default.xex out of the disc image into {gameDir}");
+        }
+        WriteManifest(gameDir);
 
         ui.SetProgress(Stage.Prepare, 0.5, "Configuring the build");
         await ConfigureAsync(toolchain, env, cancel);
         ui.SetStage(Stage.Prepare, StageState.Done);
     }
 
-    void WriteManifest()
+    void WriteManifest(string gameDir)
     {
         string path = Path.Combine(WorkSrc, Game.Id + "_manifest.toml");
-        string game = AppPaths.GameDir.Replace('\\', '/').Replace("\"", "\\\"");
+        string game = gameDir.Replace('\\', '/').Replace("\"", "\\\"");
         string text = File.ReadAllText(path);
         text = Regex.Replace(text, @"(?m)^game_root\s*=.*$", $"game_root = \"{game}\"");
         text = Regex.Replace(text, @"(?m)^file_path\s*=.*$", $"file_path = \"{game}/default.xex\"");
@@ -330,9 +346,37 @@ public sealed partial class BuildPipeline(GameSource source, ToolchainStatus too
             File.Move(dest + ".new", dest, true);
             Log($"Installed {Path.GetFileName(file)}");
         }
+        foreach (string extra in Game.InstallExtra)
+        {
+            string from = Path.Combine(WorkBin, extra), to = Path.Combine(AppPaths.BaseDir, extra);
+            if (Directory.Exists(from)) CopyDirectory(from, to, null, CancellationToken.None, onlyIfChanged: true);
+            else if (File.Exists(from))
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(to)!);
+                File.Copy(from, to + ".new", true);
+                File.Move(to + ".new", to, true);
+            }
+            else
+            {
+                Log($"Not built, so not installed: {extra}");
+                continue;
+            }
+            Log($"Installed {extra}");
+        }
         // Keep the player's settings if they have some already.
         string toml = Path.Combine(WorkSrc, Game.Id + ".toml");
         if (!File.Exists(AppPaths.GameSettings) && File.Exists(toml)) File.Copy(toml, AppPaths.GameSettings);
+        // Where the game finds its files: the disc image where it is, or the game folder (a key
+        // left by an earlier build from a disc image would send the game back to that image).
+        if (Game.DiscImageSetting is { } key)
+        {
+            if (source.PlaysInPlace)
+            {
+                GameSource.UseDiscImage(source.Path);
+                Log($"The game plays from {source.Path} ({key} in {Path.GetFileName(AppPaths.GameSettings)})");
+            }
+            else GameConfig.Remove(AppPaths.GameSettings, key);
+        }
         // The game's own files (patch notes, a mods folder).
         Game.AfterInstall?.Invoke(WorkSrc);
 

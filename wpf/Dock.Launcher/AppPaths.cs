@@ -104,27 +104,37 @@ public static class GameConfig
     }
 
     /// <summary>Sets key = tomlValue (already quoted if it is a string): replaces the first
-    /// line that sets it, drops any repeats, or adds it at the end.</summary>
+    /// line that sets it and drops any repeats, or adds it at the top level, above the first
+    /// [table] (at the end it would be that table's), as the game's own writer does (Dock UI's
+    /// WriteTomlLine). A key of a table goes in dotted: "title.game_root".</summary>
     public static void Set(string key, string tomlValue) => Set(DefaultPath, key, tomlValue);
 
     public static void Set(string path, string key, string tomlValue)
     {
         string text = File.Exists(path) ? File.ReadAllText(path) : "";
-        string newline = text.Contains("\r\n") ? "\r\n" : "\n";
-        var lines = text.Length == 0 ? new List<string>() : text.Split(newline).ToList();
-        bool endsWithNewline = lines.Count > 0 && lines[^1].Length == 0;
-        if (endsWithNewline) lines.RemoveAt(lines.Count - 1);
+        // Split on '\n' alone, so each line keeps its own ending ("\r" too): a file edited by
+        // hand and by the game can mix them. New lines take the file's usual one.
+        string cr = text.Contains("\r\n") ? "\r" : "";
+        var lines = text.Length == 0 ? new List<string>() : text.Split('\n').ToList();
+        if (lines.Count > 0 && lines[^1].Length == 0) lines.RemoveAt(lines.Count - 1);
         bool done = false;
         for (int i = 0; i < lines.Count; i++)
         {
             if (!IsKey(lines[i], key)) continue;
             if (done) { lines.RemoveAt(i--); continue; }
-            lines[i] = $"{key} = {tomlValue}";
+            lines[i] = $"{key} = {tomlValue}" + (lines[i].EndsWith('\r') ? "\r" : "");
             done = true;
         }
-        if (!done) lines.Add($"{key} = {tomlValue}");
+        if (!done)
+        {
+            int at = lines.FindIndex(l => l.TrimStart().StartsWith('['));
+            if (at < 0) at = lines.Count;
+            while (at > 0 && lines[at - 1].Trim().Length == 0) at--;  // above the blank lines too
+            lines.Insert(at, $"{key} = {tomlValue}{cr}");
+        }
+        if (lines.Count > 0 && !lines[^1].EndsWith('\r')) lines[^1] += cr;  // the last line ends like the rest
         string tmp = path + ".tmp";
-        File.WriteAllText(tmp, string.Join(newline, lines) + newline);
+        File.WriteAllText(tmp, string.Join('\n', lines) + "\n");
         Replace(tmp, path);
     }
 

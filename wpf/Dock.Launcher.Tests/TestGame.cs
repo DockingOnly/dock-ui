@@ -17,6 +17,7 @@ static class TestGame
         LauncherName = "Test Launcher",
         Repo = "owner/testgame",
         PlayerOwned = ["mods"],
+        DiscImageSetting = "title.game_root",
     });
 
     public static void Use() { }  // runs the static constructor
