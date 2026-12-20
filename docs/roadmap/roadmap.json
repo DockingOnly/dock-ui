@@ -11,7 +11,6 @@
     "license": "PolyForm Strict 1.0.0 from 4b40c8c (Dec 19 2026); versions up to 8592f66 stay under MIT"
   },
   "updated": "2026-12-20",
-  "commit": "c661d21",
   "libraries": [
     {"id": "core", "name": "Core", "target": "dock_ui", "holds": "Glass, toasts, the achievements and settings sheets, the performance window. Anything that runs ImGui"},
     {"id": "rex", "name": "SDK 0.10", "target": "dock_ui_rex", "holds": "dock::App and the settings menu for games on ReXGlue SDK 0.10"},
@@ -24,9 +23,9 @@
       "name": "3on3NHL-recomp",
       "engine": "ReX, SDK 0.10",
       "game": {"state": "done", "note": "On a feature branch"},
-      "launcher": {"state": "todo"},
+      "launcher": {"state": "branch", "date": "2026-12-20", "note": "Builds; not run on Windows yet"},
       "perf": {"state": "branch", "date": "2026-12-20", "note": "Not built yet"},
-      "note": "Where Dock UI started: its `src/dock` became this repo. It takes Dock UI as a submodule on its `feature/secret-characters` branch, which reaches main later. The overlay branch, `claude/dock-performance-overlay`, puts F9 on Dock UI's overlay in place of the game's own counter, times frames at the swap `sub_822D4C00`, measures input latency, and moves `show_fps` to `performance_overlay`."
+      "note": "Where Dock UI started: its `src/dock` became this repo. It takes Dock UI as a submodule on its `feature/secret-characters` branch, which reaches main later. The overlay branch, `claude/dock-performance-overlay`, puts F9 on Dock UI's overlay in place of the game's own counter, times frames at the swap `sub_822D4C00`, measures input latency, and moves `show_fps` to `performance_overlay`. Its launcher branch, `claude/dock-wpf-launcher`, moves the launcher onto Dock.Wpf as nbajam's is: Dock's glass, its achievements page in place of the launcher's own, and toasts."
     },
     {
       "name": "nbajam-recomp (OFE Plus)",
@@ -97,14 +96,15 @@
     },
     {
       "lane": "games",
-      "text": "Move the 3on3NHL launcher onto Dock.Wpf",
-      "detail": "nbajam's launcher moved on Dec 10.",
-      "status": "open"
+      "text": "Try 3on3NHL's launcher on Dock.Wpf, then merge it",
+      "detail": "Branch `claude/dock-wpf-launcher`, on `feature/secret-characters`. It builds and publishes (checked on Linux); nobody has run it on Windows yet.",
+      "status": "branch",
+      "since": "2026-12-20"
     },
     {
       "lane": "games",
       "text": "A shared launcher core",
-      "detail": "The build pipeline, toolchain, STFS and updater are about 90% the same in both launchers.",
+      "detail": "The build pipeline, toolchain, STFS and updater are about 90% the same in both launchers. Easier once 3on3NHL's launcher is on Dock.Wpf too.",
       "status": "open"
     },
     {
@@ -116,7 +116,7 @@
     {
       "lane": "games",
       "text": "The other back-ports",
-      "detail": "blur-recomp and nflblitz-recomp in game, the 3on3NHL and NHL Legacy launchers, and a toast host for each game not on ReX.",
+      "detail": "blur-recomp and nflblitz-recomp in game, the NHL Legacy launcher, and a toast host for each game not on ReX.",
       "status": "open"
     },
     {
