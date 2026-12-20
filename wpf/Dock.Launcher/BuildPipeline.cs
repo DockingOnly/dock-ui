@@ -136,6 +136,18 @@ public sealed partial class BuildPipeline(GameSource source, ToolchainStatus too
                     ?? throw new BuildException("Your game package can no longer be read.", "Was it moved or deleted?");
                 pkg.ExtractAll(staging, progress, cancel);
             }
+            else if (source.Kind == SourceKind.DiscImage)
+            {
+                // A disc is several GB: say so before unpacking rather than failing halfway.
+                RequireFreeSpace(AppPaths.BaseDir, source.Size + (512L << 20), "your game's files");
+                using var disc = XdvdfsImage.TryOpen(source.Path)
+                    ?? throw new BuildException("Your disc image can no longer be read.", "Was it moved or deleted?");
+                try { disc.ExtractAll(staging, progress, cancel); }
+                catch (InvalidDataException ex)
+                {
+                    throw new BuildException("Your disc image looks damaged and can't be unpacked.", ex.Message);
+                }
+            }
             else
             {
                 CopyDirectory(source.Path, staging, progress, cancel);

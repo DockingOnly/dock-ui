@@ -16,7 +16,7 @@ ones get it back-ported (see [ROADMAP.md](ROADMAP.md)).
 | ReX | `include/dock/dock_app.h`, `dock_toasts.h`, `dock_achievements.h`, `dock_performance.h`, `dock_settings_menu.h`, `src/rex` | ReXGlue SDK | One-step setup (`dock::App`), stacked toasts, achievement unlock toasts, the achievements panel with controller support, the performance overlay on F9, the settings menu on F1 (the SDK's common settings, saved to the game's .toml) |
 | ReX 0.13 | `include/dock/rex13/dock_performance.h`, `dock_settings_menu.h`, `dock_toasts.h`, `src/rex13` | ReXGlue SDK 0.13 | The performance overlay on F9, the settings menu on F1 (NHL Legacy's, on the SDK's settings registry) and toasts (notices), as SDK 0.13 overlays |
 | WPF | `wpf/Dock.Wpf` (library) | .NET 8 WPF | Launcher glass cards, buttons and type matching the in-game glass, live accent switch, real backdrop blur, the achievements page and toasts |
-| Launcher core | `wpf/Dock.Launcher` (library) | .NET 8 (Windows) | Everything a launcher does besides its window: reading the player's copy (STFS packages, unpacked folders), installing the Build Tools, building the game from the buildkit, updates from GitHub, problem reports, RecompLauncher's `--prepare` and `--play` |
+| Launcher core | `wpf/Dock.Launcher` (library) | .NET 8 (Windows) | Everything a launcher does besides its window: reading the player's copy (STFS packages, disc images, unpacked folders), installing the Build Tools, building the game from the buildkit, updates from GitHub, problem reports, RecompLauncher's `--prepare` and `--play` |
 
 The design language is written down in [docs/STYLE.md](docs/STYLE.md). Every layer follows it.
 
@@ -492,7 +492,7 @@ version come from its own assembly, and the GitHub repository from its `Repo` as
 
 | Piece | Use |
 |---|---|
-| `GameSource`, `StfsPackage` | The player's copy: a package (found a few folders down), an unpacked folder, or the copy unpacked earlier; checks the title ID and hashes `default.xex` |
+| `GameSource`, `StfsPackage`, `XdvdfsImage` | The player's copy: a package (found a few folders down), a disc image (`.iso`: a full dump of any Xbox or Xbox 360 disc layout, or a trimmed one), an unpacked folder, or the copy unpacked earlier; checks the title ID and hashes `default.xex`. Unpacking a disc leaves out the console's `$SystemUpdate`, as extract-xiso does |
 | `ToolchainLocator`, `Toolchain` | Finds a Visual Studio with MSVC, Clang 20+, CMake, Ninja and a Windows SDK; installs or completes Build Tools 2026 (signed bootstrapper, passive); the x64 developer environment |
 | `BuildPipeline`, `IBuildReporter`, `BuildPipeline.StageTitles` | Unpack, tools, prepare, recompile, compile, install; resumes a stopped build; fewer jobs after running out of memory |
 | `Project`, `Updater` | The newest GitHub release (twice a day at most, never under RecompLauncher); downloading, checking and swapping it in, undone if a file is in use |
@@ -507,6 +507,7 @@ What a game does differently goes in the profile:
 | `PlayerOwned` | Top-level files and folders an update never replaces, on top of the usual ones (nbajam's `mods`, NHL's `video.pending`) |
 | `UpdateEntry` | Handling one of a release's top-level entries itself. NHL moves the player's `roster\headshots-user` into the new `roster` with `swap.Move` (undone with the rest if the update fails); nbajam refreshes `mods\README.txt` with `swap.AfterSwap` and returns true to leave `mods` alone. `UndoIncompleteHint` tells the player where such files are if an undo stops halfway |
 | `AfterInstall` | The game's own files at the end of a build (nbajam's patch notes and `mods` folder) |
+| `OnDisc` | The game came on a disc: messages ask for the disc image first, and a folder is searched for one before packages (NHL) |
 | `ReportFiles`, `CrashDumpPattern` | More files in a problem report; the game's crash dump names |
 | `ReleaseZipSuffix`, `UserAgent`, `EnvPrefix`, `LauncherName`, `Repo` | When the defaults don't fit |
 | `LauncherCli.AddCommand` | Commands of the game's own (nbajam's `--add-mod`) |

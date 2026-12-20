@@ -45,6 +45,10 @@ public sealed class GameProfile
     /// Another copy still builds, with a warning.</summary>
     public required string KnownXexSha256 { get; init; }
 
+    /// <summary>The game came on a disc, so what players have is a disc image (.iso): the
+    /// launcher's messages ask for one first. Packages and unpacked folders are taken either way.</summary>
+    public bool OnDisc { get; init; }
+
     /// <summary>The launcher's own name, which a release names its exe after (the AssemblyName
     /// in the launcher's .csproj). The running launcher's by default.</summary>
     public string LauncherName { get; init; } = Assembly.GetEntryAssembly()?.GetName().Name ?? "Launcher";
