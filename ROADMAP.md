@@ -16,9 +16,10 @@
 - [ ] Move the 3on3NHL launcher onto `Dock.Wpf` (nbajam's done Dec 10 2026)
 - [ ] A shared launcher core: build pipeline, toolchain, STFS, updater are ~90% the same in both
 - [ ] nbajam's video.pending onto Dock UI's safe start (`dock::App`, SDK 0.10)
+- [ ] Build and try 3on3NHL's performance overlay (branch `claude/dock-performance-overlay`,
+      written Dec 20 2026 but not built: that needs the game's SDK and files), then merge it
 - [ ] The back-ports still open (table below): blur-recomp and nflblitz-recomp in game, the
-      3on3NHL and NHL Legacy launchers, 3on3NHL's performance overlay, and a toast host for each
-      game not on ReX
+      3on3NHL and NHL Legacy launchers, and a toast host for each game not on ReX
 
 ### In the ReXGlue SDK
 
@@ -111,7 +112,7 @@
 
 | Game | Engine | In-game | Launcher | Performance overlay | Notes |
 |---|---|---|---|---|---|
-| 3on3NHL-recomp | ReX | Done (submodule) | Not yet | Waiting for `feature/secret-characters` on GitHub (its `main` predates Dock UI); then `dock/dock_performance.h`, the swap `sub_822D4C00`, and its own F9 counter retired | Origin; on the submodule since its `feature/secret-characters` branch  |
+| 3on3NHL-recomp | ReX | Done (submodule) | Not yet | Branch `claude/dock-performance-overlay` (Dec 20 2026), on `feature/secret-characters` and Dock UI `3656da0`: F9 in place of its own counter, the swap `sub_822D4C00`, latency, `show_fps` moved to `performance_overlay`. Not built yet | Origin; on the submodule since its `feature/secret-characters` branch  |
 | nbajam-recomp (OFE Plus) | ReX | Done (Dec 10 2026) | Done (Dec 10 2026) | Branch `claude/youthful-curie-36utn6` (Dec 13 2026), on the settings menu branch: F9, Settings > Display row, latency | First game on `dock::App`; unlock toasts stay out while RecompLauncher shows its popup. The game writes `584111EC.list.json` and icons for the launcher's page  |
 | blur-recomp | ReX | Not yet | none | — |  |
 | nflblitz-recomp | ReX | Not yet | none | — |  |
