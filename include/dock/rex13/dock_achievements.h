@@ -45,6 +45,9 @@ struct AchievementsOptions {
   // The SDK's achievements overlay, whose name and key the panel takes over.
   std::string_view overlay_name = "achievements";
   rex::KeyChord default_key = {rex::VirtualKey::kF7, rex::KeyModifiers::kNone};
+  // Both sticks pressed in (L3 and R3) and held for a second open the panel, and close it again,
+  // on any controller.
+  bool pad_chord = true;
   // Unlock toasts (dock::rex13::ShowUnlock). Off: the SDK's own toast stays.
   bool unlock_toasts = true;
   // Write the list and icons for the launcher at each launch.
