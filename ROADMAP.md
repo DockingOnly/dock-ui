@@ -71,6 +71,12 @@ change the JSON to match and republish both files.
       XGD2, XGD3) or a trimmed `.iso`, read and unpacked without extract-xiso, `$SystemUpdate`
       left out. `GameProfile.OnDisc` for games that came on a disc (NHL Legacy). Checked on NHL
       Legacy's disc: the same files as extract-xiso
+- [x] `GameConfig` reads and writes the game's `.toml` by table (Dec 20 2026): an SDK 0.13 game
+      saves its settings as tables, so `title.game_root` comes back as `game_root` under
+      `[title]`. The launcher lost the disc image after any in-game settings change, and a
+      rebuild wrote the dotted key above `[title]` again, which toml++ refuses (the game then
+      read no settings at all). A key is now found and replaced wherever the file keeps it, and a
+      new one goes into its table; flat top-level keys (nbajam's) work as before
 - [x] A shared settings sheet (`dock::SettingsSheet`, core layer, any SDK), lifted from NHL
       Legacy's F1 menu (Dec 12 2026). Games describe rows; the sheet draws and drives them
 - [x] Move NHL Legacy's F1 menu onto `dock::SettingsSheet` (its rows stay in the game; Dec 12 2026)
