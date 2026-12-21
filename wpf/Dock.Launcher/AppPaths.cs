@@ -69,44 +69,137 @@ public static class Json
     public static void Save<T>(string path, T value) => File.WriteAllText(path, JsonSerializer.Serialize(value, Options));
 }
 
-/// <summary>Reads and writes single top-level keys in the game's .toml, line by line, so the
-/// player's comments and other settings stay as they are (the game edits it the same way).</summary>
+/// <summary>Reads and writes single keys in the game's .toml, line by line, so the player's
+/// comments and other settings stay as they are. A key of a table is named dotted
+/// ("title.game_root") and is found however the file writes it: at the top level as
+/// "title.game_root = ...", or as "game_root = ..." under [title] (the SDK 0.13 games save their
+/// settings that way, as tables).</summary>
 public static class GameConfig
 {
     /// <summary>The file the calls without a path read and write: the game's .toml.</summary>
     static string DefaultPath => AppPaths.GameSettings;
 
-    static bool IsKey(string line, string key)
+    /// <summary>A key as TOML reads it: "a.b" for "a . b". Null for a key this doesn't read
+    /// (quoted parts), which then never matches.</summary>
+    static string? Normalize(string text)
     {
-        string t = line.TrimStart();
-        if (!t.StartsWith(key, StringComparison.Ordinal)) return false;
-        string rest = t[key.Length..].TrimStart();
-        return rest.StartsWith('=');
+        string[] parts = text.Split('.');
+        for (int i = 0; i < parts.Length; i++)
+        {
+            parts[i] = parts[i].Trim();
+            if (parts[i].Length == 0 || !parts[i].All(c => char.IsAsciiLetterOrDigit(c) || c == '_' || c == '-')) return null;
+        }
+        return string.Join('.', parts);
     }
 
-    /// <summary>The value of key (quotes removed), or null when it isn't set. Like the game,
-    /// the last line wins if a key is given twice.</summary>
+    /// <summary>The line's table header: true for "[a.b]" (name "a.b") and for "[[a]]" (name
+    /// null: a key there is in an array, which these calls don't touch).</summary>
+    static bool IsHeader(string line, out string? name)
+    {
+        name = null;
+        string t = line.Trim();
+        if (!t.StartsWith('[')) return false;
+        if (t.StartsWith("[[", StringComparison.Ordinal)) return true;
+        int end = t.IndexOf(']');
+        if (end > 0) name = Normalize(t[1..end]);
+        return true;
+    }
+
+    /// <summary>For each line, the table it's in: "" at the top level, null in an array of
+    /// tables or under a header this doesn't read.</summary>
+    static string?[] Tables(List<string> lines)
+    {
+        var tables = new string?[lines.Count];
+        string? table = "";
+        for (int i = 0; i < lines.Count; i++)
+        {
+            if (IsHeader(lines[i], out string? name)) table = name;
+            tables[i] = table;
+        }
+        return tables;
+    }
+
+    /// <summary>The key the line sets, as it's written there ("b.c" in "  b . c = 1"); null for a
+    /// comment, a header, a blank line or a key this doesn't read.</summary>
+    static string? KeyOf(string line)
+    {
+        string t = line.TrimStart();
+        if (t.Length == 0 || t[0] == '#' || t[0] == '[') return null;
+        int eq = t.IndexOf('=');
+        return eq > 0 ? Normalize(t[..eq]) : null;
+    }
+
+    /// <summary>The full key line i sets ("title.game_root" for "game_root = ..." under
+    /// [title]), or null.</summary>
+    static string? FullKey(List<string> lines, string?[] tables, int i) =>
+        tables[i] is { } table && KeyOf(lines[i]) is { } key ? (table.Length == 0 ? key : table + "." + key) : null;
+
+    /// <summary>The value of key (quotes removed, a double-quoted string's escapes read), or null
+    /// when it isn't set. Like the game, the last line wins if a key is given twice.</summary>
     public static string? Get(string key) => Get(DefaultPath, key);
 
     public static string? Get(string path, string key)
     {
         if (!File.Exists(path)) return null;
+        var lines = File.ReadAllLines(path).ToList();
+        string?[] tables = Tables(lines);
         string? value = null;
-        foreach (string line in File.ReadAllLines(path))
+        for (int i = 0; i < lines.Count; i++)
         {
-            if (!IsKey(line, key)) continue;
-            string v = line[(line.IndexOf('=') + 1)..];
-            int hash = v.IndexOf('#');
-            if (hash >= 0 && !v[..hash].Contains('"')) v = v[..hash];
-            value = v.Trim().Trim('"');
+            if (FullKey(lines, tables, i) != key) continue;
+            value = ValueOf(lines[i][(lines[i].IndexOf('=') + 1)..]);
         }
         return value;
     }
 
-    /// <summary>Sets key = tomlValue (already quoted if it is a string): replaces the first
-    /// line that sets it and drops any repeats, or adds it at the top level, above the first
-    /// [table] (at the end it would be that table's), as the game's own writer does (Dock UI's
-    /// WriteTomlLine). A key of a table goes in dotted: "title.game_root".</summary>
+    /// <summary>A value as the game reads it: a string without its quotes (and a basic string's
+    /// escapes read), anything else up to a comment.</summary>
+    static string ValueOf(string text)
+    {
+        string v = text.Trim();
+        if (v.StartsWith('\''))
+        {
+            int end = v.IndexOf('\'', 1);
+            return end > 0 ? v[1..end] : v[1..];
+        }
+        if (v.StartsWith('"'))
+        {
+            var sb = new System.Text.StringBuilder();
+            for (int i = 1; i < v.Length; i++)
+            {
+                char c = v[i];
+                if (c == '"') break;
+                if (c == '\\' && i + 1 < v.Length)
+                {
+                    char e = v[++i];
+                    switch (e)
+                    {
+                        case 'n': sb.Append('\n'); break;
+                        case 't': sb.Append('\t'); break;
+                        case 'r': sb.Append('\r'); break;
+                        case 'u' when i + 4 < v.Length && int.TryParse(v.AsSpan(i + 1, 4), System.Globalization.NumberStyles.HexNumber, null, out int u):
+                            sb.Append((char)u);
+                            i += 4;
+                            break;
+                        default: sb.Append(e); break;  // \\ and \" (and anything else as itself)
+                    }
+                    continue;
+                }
+                sb.Append(c);
+            }
+            return sb.ToString();
+        }
+        int hash = v.IndexOf('#');
+        return (hash >= 0 ? v[..hash] : v).Trim();
+    }
+
+    /// <summary>Sets key = tomlValue (already quoted if it is a string). Where the key is set
+    /// already, that line is replaced (in its table, as the file writes it) and any repeat
+    /// dropped. A new key goes at the end of the deepest table the file has for it ("[title]"
+    /// for "title.game_root", as "game_root = ..."), or at the top level above the first [table]
+    /// (at the end it would be that table's), dotted, as Dock UI's WriteTomlLine does. Either way
+    /// the file stays TOML the game reads: a dotted top-level key next to a [table] header of the
+    /// same name is one table defined twice, which toml++ refuses.</summary>
     public static void Set(string key, string tomlValue) => Set(DefaultPath, key, tomlValue);
 
     public static void Set(string path, string key, string tomlValue)
@@ -117,29 +210,70 @@ public static class GameConfig
         string cr = text.Contains("\r\n") ? "\r" : "";
         var lines = text.Length == 0 ? new List<string>() : text.Split('\n').ToList();
         if (lines.Count > 0 && lines[^1].Length == 0) lines.RemoveAt(lines.Count - 1);
+        string?[] tables = Tables(lines);
         bool done = false;
         for (int i = 0; i < lines.Count; i++)
         {
-            if (!IsKey(lines[i], key)) continue;
-            if (done) { lines.RemoveAt(i--); continue; }
-            lines[i] = $"{key} = {tomlValue}" + (lines[i].EndsWith('\r') ? "\r" : "");
+            if (FullKey(lines, tables, i) != key) continue;
+            if (done)
+            {
+                lines.RemoveAt(i);
+                tables = Tables(lines);
+                i--;
+                continue;
+            }
+            string line = lines[i];
+            string indent = line[..(line.Length - line.TrimStart().Length)];
+            string written = line.TrimStart()[..line.TrimStart().IndexOf('=')].TrimEnd();
+            lines[i] = $"{indent}{written} = {tomlValue}" + (line.EndsWith('\r') ? "\r" : "");
             done = true;
         }
-        if (!done)
-        {
-            int at = lines.FindIndex(l => l.TrimStart().StartsWith('['));
-            if (at < 0) at = lines.Count;
-            while (at > 0 && lines[at - 1].Trim().Length == 0) at--;  // above the blank lines too
-            lines.Insert(at, $"{key} = {tomlValue}{cr}");
-        }
+        if (!done) Insert(lines, tables, key, tomlValue, cr);
         if (lines.Count > 0 && !lines[^1].EndsWith('\r')) lines[^1] += cr;  // the last line ends like the rest
         string tmp = path + ".tmp";
         File.WriteAllText(tmp, string.Join('\n', lines) + "\n");
         Replace(tmp, path);
     }
 
-    /// <summary>Removes every line that sets key, so the game uses its default. Every other
-    /// line stays byte for byte, line endings included.</summary>
+    static void Insert(List<string> lines, string?[] tables, string key, string tomlValue, string cr)
+    {
+        // The deepest table header that holds the key: [gpu.xenos], else [gpu], for
+        // "gpu.xenos.present_letterbox".
+        int header = -1;
+        string table = "";
+        for (int i = 0; i < lines.Count; i++)
+        {
+            if (!IsHeader(lines[i], out string? name) || name == null) continue;
+            if (key.StartsWith(name + ".", StringComparison.Ordinal) && name.Length > table.Length)
+            {
+                header = i;
+                table = name;
+            }
+        }
+        if (header >= 0)
+        {
+            // After the table's last line that isn't blank, with the indentation of its keys.
+            int end = header + 1;
+            while (end < lines.Count && !IsHeader(lines[end], out _)) end++;
+            while (end > header + 1 && lines[end - 1].Trim().Length == 0) end--;
+            string indent = lines[header][..(lines[header].Length - lines[header].TrimStart().Length)];
+            for (int i = end - 1; i > header; i--)
+            {
+                if (KeyOf(lines[i]) == null) continue;
+                indent = lines[i][..(lines[i].Length - lines[i].TrimStart().Length)];
+                break;
+            }
+            lines.Insert(end, $"{indent}{key[(table.Length + 1)..]} = {tomlValue}{cr}");
+            return;
+        }
+        int at = lines.FindIndex(l => IsHeader(l, out _));
+        if (at < 0) at = lines.Count;
+        while (at > 0 && lines[at - 1].Trim().Length == 0) at--;  // above the blank lines too
+        lines.Insert(at, $"{key} = {tomlValue}{cr}");
+    }
+
+    /// <summary>Removes every line that sets key (at the top level or in its table), so the game
+    /// uses its default. Every other line stays byte for byte, line endings included.</summary>
     public static void Remove(string key) => Remove(DefaultPath, key);
 
     public static void Remove(string path, string key)
@@ -147,9 +281,15 @@ public static class GameConfig
         if (!File.Exists(path)) return;
         // Split on '\n' alone: a removed line takes its own ending ("\r" too) with it.
         var lines = File.ReadAllText(path).Split('\n').ToList();
-        if (lines.RemoveAll(line => IsKey(line, key)) == 0) return;
+        string?[] tables = Tables(lines);
+        var keep = new List<string>(lines.Count);
+        for (int i = 0; i < lines.Count; i++)
+        {
+            if (FullKey(lines, tables, i) != key) keep.Add(lines[i]);
+        }
+        if (keep.Count == lines.Count) return;
         string tmp = path + ".tmp";
-        File.WriteAllText(tmp, string.Join('\n', lines));
+        File.WriteAllText(tmp, string.Join('\n', keep));
         Replace(tmp, path);
     }
 
