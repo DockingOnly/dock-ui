@@ -407,6 +407,25 @@ public class XdvdfsTests
     }
 
     [Fact]
+    public void TheImageIsFoundAfterTheGameSavedItsSettings()
+    {
+        // The game saves its settings as tables (SDK 0.13, toml++): the launcher's top-level
+        // line comes back as game_root under [title], in single quotes. The launcher must still
+        // find it, and pointing the game at another image must change that line, not add a
+        // dotted one above [title], which the game would refuse to read.
+        using var dir = new TempDir();
+        string image = Path.Combine(dir.Path, "Games", "NHL Legacy.iso");
+        string saved = "[nhllegacy]\r\nframe_rate = 120\r\n\r\n[title]\r\ngame_root = '" + image.Replace('\\', '/') + "'\r\n";
+        string toml = dir.File("game.toml", saved);
+        Assert.Equal(image, GameSource.DiscImageIn(toml));
+        GameSource.UseDiscImage(toml, image + ".2");
+        Assert.Equal(saved.Replace("'" + image.Replace('\\', '/') + "'", "\"" + (image + ".2").Replace('\\', '/') + "\""),
+            File.ReadAllText(toml));
+        Assert.Equal(image + ".2", GameSource.DiscImageIn(toml));
+        Assert.DoesNotContain(File.ReadAllLines(toml), l => l.StartsWith("title.", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void TheInstalledCopyIsTheImageTheTomlNames()
     {
         using var dir = new TempDir();

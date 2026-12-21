@@ -52,6 +52,114 @@ public class GameConfigTests
         GameConfig.Remove(toml, "vsync");
         Assert.Equal("a = 1\r\nb = 2\r\n", File.ReadAllText(toml));
     }
+
+    // The settings file as an SDK 0.13 game saves it (toml++ writing the whole table): every key
+    // in its table, strings in single quotes, a table inside another indented.
+    const string Saved =
+        "[gpu]\nanisotropic_override = 5\nresolution_scale_x = 3\n\n" +
+        "    [gpu.xenos]\n    present_letterbox = true\n\n" +
+        "[nhllegacy]\nframe_rate = 144\n\n" +
+        "[title]\ngame_root = 'D:/Games/NHL #1.iso'\n";
+
+    [Fact]
+    public void GetFindsAKeyInItsTable()
+    {
+        using var dir = new TempDir();
+        string toml = dir.File("game.toml", Saved);
+        Assert.Equal("D:/Games/NHL #1.iso", GameConfig.Get(toml, "title.game_root"));
+        Assert.Equal("true", GameConfig.Get(toml, "gpu.xenos.present_letterbox"));
+        Assert.Equal("144", GameConfig.Get(toml, "nhllegacy.frame_rate"));
+        // The same name in a table isn't the top level's, nor another table's.
+        Assert.Null(GameConfig.Get(toml, "frame_rate"));
+        Assert.Null(GameConfig.Get(toml, "game_root"));
+        Assert.Null(GameConfig.Get(toml, "gpu.present_letterbox"));
+        // Dotted at the top level, as the launcher writes a key the file has no table for.
+        string top = dir.File("top.toml", "title . game_root = \"D:/g.iso\" # mine\n[ui]\nfullscreen = true\n");
+        Assert.Equal("D:/g.iso", GameConfig.Get(top, "title.game_root"));
+        Assert.Equal("true", GameConfig.Get(top, "ui.fullscreen"));
+        Assert.Null(GameConfig.Get(top, "fullscreen"));
+    }
+
+    [Fact]
+    public void GetReadsStringsAsTheGameDoes()
+    {
+        using var dir = new TempDir();
+        string toml = dir.File("game.toml",
+            "path = \"C:\\\\Games\\\\a \\\"b\\\"\"\nlit = 'A # B' # note\nuni = \"\\u00e9\"\n[[mods]]\nname = 'x'\n");
+        Assert.Equal("C:\\Games\\a \"b\"", GameConfig.Get(toml, "path"));
+        Assert.Equal("A # B", GameConfig.Get(toml, "lit"));
+        Assert.Equal("é", GameConfig.Get(toml, "uni"));
+        Assert.Null(GameConfig.Get(toml, "mods.name"));  // an array of tables: not read
+        Assert.Null(GameConfig.Get(toml, "name"));
+    }
+
+    [Fact]
+    public void SetReplacesAKeyWhereTheTableHasIt()
+    {
+        using var dir = new TempDir();
+        string toml = dir.File("game.toml", Saved);
+        GameConfig.Set(toml, "title.game_root", "\"E:/g.iso\"");
+        GameConfig.Set(toml, "gpu.xenos.present_letterbox", "false");
+        GameConfig.Set(toml, "nhllegacy.frame_rate", "60");
+        Assert.Equal(
+            "[gpu]\nanisotropic_override = 5\nresolution_scale_x = 3\n\n" +
+            "    [gpu.xenos]\n    present_letterbox = false\n\n" +
+            "[nhllegacy]\nframe_rate = 60\n\n" +
+            "[title]\ngame_root = \"E:/g.iso\"\n",
+            File.ReadAllText(toml));
+    }
+
+    [Fact]
+    public void ANewKeyGoesIntoTheDeepestTableTheFileHasForIt()
+    {
+        using var dir = new TempDir();
+        string toml = dir.File("game.toml", Saved);
+        GameConfig.Set(toml, "gpu.xenos.swap_post_effect", "'fxaa'");
+        GameConfig.Set(toml, "gpu.resolution_scale_y", "3");
+        GameConfig.Set(toml, "nhllegacy.widescreen", "true");
+        Assert.Equal(
+            "[gpu]\nanisotropic_override = 5\nresolution_scale_x = 3\nresolution_scale_y = 3\n\n" +
+            "    [gpu.xenos]\n    present_letterbox = true\n    swap_post_effect = 'fxaa'\n\n" +
+            "[nhllegacy]\nframe_rate = 144\nwidescreen = true\n\n" +
+            "[title]\ngame_root = 'D:/Games/NHL #1.iso'\n",
+            File.ReadAllText(toml));
+        // A table the file has only the start of: the rest of the key goes in dotted.
+        string gpu = dir.File("gpu.toml", "[gpu]\r\nresolution_scale_x = 2\r\n\r\n[ui]\r\nfullscreen = true\r\n");
+        GameConfig.Set(gpu, "gpu.xenos.readback_resolve", "'fast'");
+        Assert.Equal("[gpu]\r\nresolution_scale_x = 2\r\nxenos.readback_resolve = 'fast'\r\n\r\n[ui]\r\nfullscreen = true\r\n",
+            File.ReadAllText(gpu));
+        Assert.Equal("fast", GameConfig.Get(gpu, "gpu.xenos.readback_resolve"));
+    }
+
+    [Fact]
+    public void ANewKeyGoesUnderTheTemplatesCommentedLine()
+    {
+        // A settings file written by hand, as a package ships it: the table there, its key
+        // commented out. The key goes into the table (above it, dotted, the file would define
+        // [title] twice and the game couldn't read it).
+        using var dir = new TempDir();
+        string toml = dir.File("game.toml",
+            "# Settings.\r\n\r\n[title]\r\n# Where your game is:\r\n# game_root = 'D:\\Games\\NHL Legacy.iso'\r\n\r\n[ui]\r\n# fullscreen = false\r\n");
+        GameConfig.Set(toml, "title.game_root", "\"D:/g.iso\"");
+        GameConfig.Set(toml, "ui.fullscreen", "false");
+        Assert.Equal(
+            "# Settings.\r\n\r\n[title]\r\n# Where your game is:\r\n# game_root = 'D:\\Games\\NHL Legacy.iso'\r\ngame_root = \"D:/g.iso\"\r\n\r\n" +
+            "[ui]\r\n# fullscreen = false\r\nfullscreen = false\r\n",
+            File.ReadAllText(toml));
+        Assert.Equal("D:/g.iso", GameConfig.Get(toml, "title.game_root"));
+    }
+
+    [Fact]
+    public void RemoveTakesTheKeyOutOfItsTable()
+    {
+        using var dir = new TempDir();
+        string toml = dir.File("game.toml", Saved + "frame_rate = 1\n");  // [title]'s, not the top level's
+        GameConfig.Remove(toml, "frame_rate");
+        Assert.Equal(Saved + "frame_rate = 1\n", File.ReadAllText(toml));
+        GameConfig.Remove(toml, "title.game_root");
+        GameConfig.Remove(toml, "title.frame_rate");
+        Assert.Equal(Saved.Replace("game_root = 'D:/Games/NHL #1.iso'\n", ""), File.ReadAllText(toml));
+    }
 }
 
 public class ProjectTests
